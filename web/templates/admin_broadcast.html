@@ -1,0 +1,134 @@
+{% extends "admin_base.html" %}
+{% block title %}Рассылка — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>📣 Рассылка через Telegram</h2>
+            <div class="m">Сообщение придёт в бот пользователю по привязанному Telegram ID</div>
+        </div>
+        <span class="cnt">{{ linked_count }}</span>
+    </div>
+    <div class="hint">В списке только пользователи, у которых уже указан реальный Telegram ID. Синтетические клиенты 3x-ui не отображаются.</div>
+
+    <form class="search-bar" method="get" action="/admin/broadcast">
+        <input type="search" name="q" value="{{ q }}" placeholder="Имя, username или Telegram ID" aria-label="Поиск получателя">
+        <button class="b sm ok" type="submit">🔍 Найти</button>
+        {% if q %}<a class="b sm ghost" href="/admin/broadcast" title="Очистить поиск">✕</a>{% endif %}
+    </form>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px;">
+        <a class="b sm {% if not filter %}ok{% else %}ghost{% endif %}" href="/admin/broadcast{% if q %}?q={{ q | urlencode }}{% endif %}">Все</a>
+        <a class="b sm {% if filter == 'active' %}ok{% else %}ghost{% endif %}" href="/admin/broadcast?filter=active{{ q_query }}">Активные</a>
+        <a class="b sm {% if filter == 'inactive' %}ok{% else %}ghost{% endif %}" href="/admin/broadcast?filter=inactive{{ q_query }}">Неактивные</a>
+        <a class="b sm {% if filter == 'approved' %}ok{% else %}ghost{% endif %}" href="/admin/broadcast?filter=approved{{ q_query }}">Одобренные</a>
+        <a class="b sm {% if filter == 'trial_used' %}ok{% else %}ghost{% endif %}" href="/admin/broadcast?filter=trial_used{{ q_query }}">Триал использован</a>
+    </div>
+</div>
+
+<form id="broadcast-form" method="post" action="/admin/broadcast/send" class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Текст сообщения</h2>
+            <div class="m">До 4096 символов · ссылки распознаются автоматически</div>
+        </div>
+    </div>
+
+    <div class="field">
+        <label for="message">Сообщение</label>
+        <textarea id="message" name="message" rows="6" maxlength="4096" required
+                  placeholder="Например: 🎉 Акция! Продлите подписку со скидкой до конца недели.">{{ message or '' }}</textarea>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:8px; margin:10px 0 16px;">
+        <label class="m" style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" name="panel_button" value="1" checked style="width:18px;height:18px;flex:0 0 auto;">
+            Добавить кнопку «🖥 Открыть панель»
+        </label>
+        <label class="m" style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" name="send_all" value="1" style="width:18px;height:18px;flex:0 0 auto;">
+            Отправить всем привязанным ({{ linked_count }}), независимо от фильтра
+        </label>
+    </div>
+
+    <div class="dh">
+        <div class="t">
+            <h2>Получатели{% if filter_title %}: {{ filter_title }}{% endif %}</h2>
+            <div class="m">Показано {{ users | length }} из {{ linked_count }} · отметьте нужных вручную</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="b sm" onclick="setBroadcastSelection(true)">Выбрать всех</button>
+            <button type="button" class="b sm ghost" onclick="setBroadcastSelection(false)">Снять</button>
+        </div>
+    </div>
+
+    {% if users %}
+    <div class="user-grid">
+        {% for user in users %}
+        <label class="user-card {% if not user.is_approved %}uc-wait{% elif user.is_active %}uc-ok{% else %}uc-off{% endif %}">
+            <div class="uc-head">
+                <input type="checkbox" name="user_ids" value="{{ user.id }}" class="broadcast-user" style="width:18px;height:18px;flex:0 0 auto;">
+                <div class="uc-avatar">{{ (user.full_name or '?')[:1] | upper }}</div>
+                <div class="uc-id">
+                    <b>{{ user.full_name }}</b>
+                    <span>{{ ('@' + user.username) if user.username else 'без username' }} · TG {{ user.tg_id }}</span>
+                </div>
+                {% if not user.is_approved %}
+                    <span class="badge badge-wait">⏳ Ожидает</span>
+                {% elif user.is_active %}
+                    <span class="badge badge-ok">✅ Активен</span>
+                {% else %}
+                    <span class="badge badge-off">❌ Неактивен</span>
+                {% endif %}
+            </div>
+            <div class="uc-rows">
+                <div class="uc-row"><span>Срок</span><b>{% if user.subscription_expires_at %}{{ user.subscription_expires_at | vld }}{% else %}—{% endif %}</b></div>
+            </div>
+        </label>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">Пользователи с привязанным Telegram ID не найдены</div>
+    {% endif %}
+
+    <button type="submit" class="b full" id="send-broadcast" style="margin-top:14px;">📤 Отправить рассылку</button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setBroadcastSelection(checked) {
+    document.querySelectorAll('input.broadcast-user').forEach(function (el) {
+        el.checked = checked;
+    });
+    var sendAll = document.querySelector('input[name="send_all"]');
+    if (sendAll && checked) {
+        sendAll.checked = false;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    var sendAll = document.querySelector('input[name="send_all"]');
+    document.querySelectorAll('input.broadcast-user').forEach(function (el) {
+        el.addEventListener('change', function () {
+            if (el.checked && sendAll) {
+                sendAll.checked = false;
+            }
+        });
+    });
+
+    var form = document.getElementById('broadcast-form');
+    var button = document.getElementById('send-broadcast');
+    if (form && button) {
+        form.addEventListener('submit', function () {
+            button.disabled = true;
+            button.textContent = 'Отправка…';
+        });
+    }
+});
+</script>
+{% endblock %}

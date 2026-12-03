@@ -1,0 +1,344 @@
+{% extends "admin_base.html" %}
+{% block title %}Дашборд — VPN{% endblock %}
+
+{% block content %}
+<div class="card hero">
+    <div class="tp">
+        <div><div class="pill"><span class="ic">⚙</span>Панель администратора</div></div>
+    </div>
+    <h1>Управление VPN</h1>
+    <div class="hero-sub">Владивосток (UTC+10)</div>
+    <div class="met">
+        <div><b>{{ stats.total_users }}</b><span>пользователей</span></div>
+        <div><b>{{ stats.pending_payments }}</b><span>ждут оплаты</span></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>📣 Рассылка пользователям</h2>
+            <div class="m">Подготовить сообщение, выбрать получателей или отправить всем привязанным</div>
+        </div>
+        <a class="b sm ok" href="/admin/broadcast">Открыть</a>
+    </div>
+</div>
+
+{% if pending_requests %}
+<div class="card" id="pending-requests">
+    <div class="dh">
+        <div class="t">
+            <h2>📝 Новые заявки</h2>
+            <div class="m">Подтвердите или отклоните прямо здесь — после действия уведомление исчезнет</div>
+        </div>
+        <a class="b sm alt" href="/admin/users?filter=pending_requests">Все ›</a>
+    </div>
+    {% for item in pending_requests[:3] %}
+    <div class="pay">
+        <div class="av">{{ (item.full_name or '—')[:1] }}</div>
+        <div class="who">
+            <b>{{ item.full_name or '—' }}</b>
+            <small>TG ID {{ item.tg_id }} · {{ item.created_at | vldt }}</small>
+        </div>
+        <div class="req-actions">
+            <form method="post" action="/admin/approve/{{ item.id }}?back=/admin/dashboard">
+                <button type="submit" class="mini ok" title="Подтвердить">✓</button>
+            </form>
+            <form method="post" action="/admin/reject/{{ item.id }}?back=/admin/dashboard" onsubmit="return confirm('Отклонить заявку?');">
+                <button type="submit" class="mini bad" title="Отклонить">✕</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+{% if stats.pending_payments %}
+<div class="attention">
+    <div class="ic">💳</div>
+    <div class="t">
+        <b>{{ stats.pending_payments }} ожидают оплаты</b>
+        <span>Самый старый — {{ pending_payments[0].created_at | vldt }}</span>
+    </div>
+    <a class="b sm ok" href="/admin/payments?status=pending">Проверить</a>
+</div>
+{% endif %}
+
+<div class="card servers-card" id="servers">
+    <div class="dh">
+        <div class="t">
+            <h2>🖥 Доступность серверов</h2>
+            <div class="m">Узлы и инбаунды из 3x-ui · бегунок включает и отключает входящий</div>
+        </div>
+        <a class="b sm alt" href="/admin/dashboard#servers" title="Обновить">🔄</a>
+    </div>
+
+    {% if servers_error %}
+    <div class="alert bad"><div class="ai">!</div><div class="t"><b>Нет данных из 3x-ui</b><div class="m">{{ servers_error }}</div></div></div>
+    {% endif %}
+
+    {% if server_status %}
+    <div class="sysgrid">
+        <div class="sys">
+            <span>Xray</span>
+            <b class="{{ 'ok' if server_status.xray_state == 'running' else 'bad' }}">
+                {{ '🟢 Работает' if server_status.xray_state == 'running' else '🔴 ' ~ server_status.xray_state }}
+            </b>
+        </div>
+        <div class="sys"><span>CPU</span><b>{{ server_status.cpu }}%</b></div>
+        <div class="sys"><span>Время работы</span><b>{{ server_status.uptime }}</b></div>
+        <div class="sys"><span>Панель</span><b>v{{ server_status.panel_version }}</b></div>
+    </div>
+    <div class="sysbars">
+        <div class="sysbar">
+            <div class="lb"><span>Память</span><span>{{ server_status.mem_used }} / {{ server_status.mem_total }}</span></div>
+            <div class="track"><i style="width: {{ server_status.mem_pct }}%;"></i></div>
+        </div>
+        <div class="sysbar">
+            <div class="lb"><span>Диск</span><span>{{ server_status.disk_used }} / {{ server_status.disk_total }}</span></div>
+            <div class="track"><i style="width: {{ server_status.disk_pct }}%;"></i></div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if nodes %}
+    <div class="nodes-block">
+        <a class="nodes-title" href="{{ xui_panel_url }}" target="_blank" rel="noopener">Узлы 3x-ui <span>↗</span></a>
+        <div class="nodes-grid">
+            {% for n in nodes %}
+            <a class="node {% if not n.online %}off{% endif %}" href="{{ xui_panel_url }}" target="_blank" rel="noopener" title="Открыть узлы в 3x-ui">
+                <div class="node-top">
+                    <b>{{ n.name }}</b>
+                    <span class="node-dot"></span>
+                </div>
+                <div class="node-status">
+                    {{ '🟢 Онлайн' if n.online else '🔴 Офлайн' }}
+                    {% if n.online and n.latency_ms %}<span>· {{ n.latency_ms }} мс</span>{% endif %}
+                </div>
+                <div class="node-meta">{{ n.inbound_count }} инбаунд · {{ n.client_count }} клиентов</div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if servers %}
+    <div class="srvlist">
+        {% for s in servers %}
+        <div class="srv {% if not s.xui_enabled %}off{% endif %}">
+            <div class="srv-main">
+                <div class="srv-top">
+                    <b>{{ s.remark }}</b>
+                    <span class="badge {{ 'badge-ok' if s.xui_enabled else 'badge-off' }}">
+                        {{ '🟢 Включён' if s.xui_enabled else '🔴 Отключён' }}
+                    </span>
+                </div>
+                <div class="srv-sub">{{ s.protocol }} · :{{ s.port }} · {{ s.clients }} клиентов · ↓ {{ s.down }} · ↑ {{ s.up }}</div>
+                <div class="srv-node">
+                    Узел: <b>{{ s.node.name }}</b> ·
+                    <span class="{{ 'ok' if s.node.online else 'bad' }}">
+                        {{ '🟢 Онлайн' if s.node.online else '🔴 Офлайн' }}
+                    </span>
+                    {% if s.node.online and s.node.latency_ms %}<span>· {{ s.node.latency_ms }} мс</span>{% endif %}
+                </div>
+                {% if s.xui_enabled and not s.provisioning_enabled %}
+                <div class="srv-note">Доступен текущим клиентам, но не выдаётся новым — проверьте «Реквизиты».</div>
+                {% endif %}
+            </div>
+            <form method="post" action="/admin/servers/{{ s.id }}/toggle" class="srv-toggle">
+                <input type="hidden" name="enable" value="{{ '0' if s.xui_enabled else '1' }}">
+                <label class="switch">
+                    <input type="checkbox" {% if s.xui_enabled %}checked{% endif %} aria-label="{{ 'Отключить' if s.xui_enabled else 'Включить' }} {{ s.remark }}">
+                    <span class="slider"></span>
+                </label>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">Серверы не найдены</div>
+    {% endif %}
+
+    <div class="m" style="margin-top:10px;">Бегунок меняет состояние инбаунда прямо в 3x-ui и обновляет выдачу новым пользователям.</div>
+</div>
+
+<div class="stats">
+    <a class="stat blue" href="/admin/users" style="text-decoration:none; color:inherit; display:block;">
+        <div class="label">Всего пользователей</div>
+        <div class="value">{{ stats.total_users }}</div>
+        <div class="tr">всего в базе</div>
+    </a>
+    <a class="stat green" href="/admin/users?filter=active" style="text-decoration:none; color:inherit; display:block;">
+        <div class="label">Активных</div>
+        <div class="value">{{ stats.active_users }}</div>
+        <div class="tr">{{ (stats.active_users * 100 // stats.total_users) if stats.total_users else 0 }}% от всех</div>
+    </a>
+    <a class="stat" href="/admin/users?filter=approved" style="text-decoration:none; color:inherit; display:block;">
+        <div class="label">Одобрено</div>
+        <div class="value">{{ stats.approved_users }}</div>
+        <div class="tr">доступ открыт</div>
+    </a>
+    <a class="stat orange" href="/admin/users?filter=pending_requests" style="text-decoration:none; color:inherit; display:block;">
+        <div class="label">Ожидают заявки</div>
+        <div class="value">{{ stats.pending_requests }}</div>
+        <div class="tr">в работе</div>
+    </a>
+    <a class="stat red" href="/admin/payments" style="text-decoration:none; color:inherit; display:block;">
+        <div class="label">Ожидают оплаты</div>
+        <div class="value">{{ stats.pending_payments }}</div>
+        <div class="tr">в работе</div>
+    </a>
+    <a class="stat" href="/admin/users?filter=trial_used" style="text-decoration:none; color:inherit; display:block;">
+        <div class="label">Триал использован</div>
+        <div class="value">{{ stats.trial_used }}</div>
+        <div class="tr">за всё время</div>
+    </a>
+</div>
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Оплаты за 7 дней</h2>
+            <div class="m">Подтверждённые оплаты · Владивосток</div>
+        </div>
+        <a class="b sm alt" href="/admin/payments?status=confirmed">Отчёт ›</a>
+    </div>
+    <div class="chart">
+        {% for point in weekly_payments %}
+        <div>
+            <i class="{% if point.height >= 90 %}hi{% endif %}" style="height: {{ point.height }}%;" title="{{ point.count }}"></i>
+            <span>{{ point.label }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+{% if recent_payments %}
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Последние заявки</h2>
+            <div class="m">Ожидают подтверждения</div>
+        </div>
+        <a class="b sm alt" href="/admin/payments?status=pending">Все ›</a>
+    </div>
+    {% for item in recent_payments %}
+    <div class="pay">
+        <div class="av">{{ (item.name or '—')[:1] }}</div>
+        <div class="who">
+            <b>{{ item.name or '—' }}</b>
+            <small>{{ item.plan }} · {{ item.amount | priceformat }} · {{ item.created_at | vldt }}</small>
+            {% if item.proof_message_id %}
+            <a class="proof" href="tg://openmessage?user_id={{ admin_tg_id }}&amp;message_id={{ item.proof_message_id }}">📎 Файл оплаты</a>
+            {% endif %}
+        </div>
+        <span class="badge badge-wait">ОЖИДАЕТ</span>
+        <form method="post" action="/admin/confirm_payment/{{ item.id }}?status=pending">
+            <button type="submit" class="mini" title="Подтвердить">✓</button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Уведомления</h2>
+            <div class="m">Последние 3 события</div>
+        </div>
+        <a class="b sm alt" id="history-btn" href="/admin/history">
+            🕘 История{% if history_count %} ({{ history_count }}){% endif %}
+        </a>
+    </div>
+    <div class="feed" id="feed">
+        {% if events %}
+            {% for e in events %}
+            <div class="feed-item {% if not e.is_read %}unread{% endif %}">
+                <div class="ico">{% if e.type == 'payment' %}💳{% elif e.type == 'trial' %}🎁{% elif e.type == 'expire' or e.type == 'expire_soon' %}⏰{% elif e.type == 'request' %}📝{% elif e.type == 'approve' %}✅{% elif e.type == 'reject' %}❌{% else %}🔔{% endif %}</div>
+                <div class="body">
+                    <div class="t">{{ e.title }}</div>
+                    {% if e.text %}<div class="d">{{ e.text }}</div>{% endif %}
+                    <div class="ts">{{ e.created_at | vldt }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="feed-empty">Пока нет уведомлений</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h2>Быстрые действия</h2>
+    <div class="grid2">
+        <a class="b" href="/admin/users">👥 Пользователи</a>
+        <a class="b ok" href="/admin/payments">💳 Проверить оплаты</a>
+        <a class="b alt" href="/admin/clients">📋 Клиенты 3x-ui</a>
+        <a class="b ghost" href="/admin/history">🕘 История</a>
+        <a class="b ghost" href="/admin/settings">⚙️ Реквизиты</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Server availability switches */
+(function () {
+    document.querySelectorAll('.srv-toggle input[type=checkbox]').forEach(function (el) {
+        el.addEventListener('change', function () { this.form.submit(); });
+    });
+})();
+
+/* Live notification feed (admin) */
+(function () {
+    var ICONS = {
+        payment: '💳', trial: '🎁', expire: '⏰', expire_soon: '⏰',
+        request: '📝', approve: '✅', reject: '❌', info: '🔔'
+    };
+
+    function render(data) {
+        var feed = document.getElementById('feed');
+        if (!data.events.length) {
+            feed.innerHTML = '<div class="feed-empty">Пока нет уведомлений</div>';
+        } else {
+            feed.innerHTML = data.events.map(function (e) {
+                return '<div class="feed-item' + (e.is_read ? '' : ' unread') + '">' +
+                    '<div class="ico">' + (ICONS[e.type] || '🔔') + '</div>' +
+                    '<div class="body"><div class="t"></div>' +
+                    (e.text ? '<div class="d"></div>' : '') +
+                    '<div class="ts">' + e.created_at + '</div></div></div>';
+            }).join('');
+            var items = feed.querySelectorAll('.feed-item');
+            data.events.forEach(function (e, i) {
+                items[i].querySelector('.t').textContent = e.title;
+                var d = items[i].querySelector('.d');
+                if (d) { d.textContent = e.text; }
+            });
+        }
+        var dot = document.getElementById('bell-dot');
+        if (dot) {
+            dot.style.display = data.unread > 0 ? 'flex' : 'none';
+            dot.textContent = data.unread > 99 ? '99+' : data.unread;
+        }
+        var hist = document.getElementById('history-btn');
+        if (hist) {
+            hist.textContent = '🕘 История' + (data.history ? ' (' + data.history + ')' : '');
+        }
+    }
+
+    function refresh() {
+        fetch('/api/events?limit=3', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(render)
+            .catch(function () {});
+    }
+
+    refresh();
+    setInterval(refresh, 20000);
+})();
+</script>
+{% endblock %}

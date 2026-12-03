@@ -1,0 +1,540 @@
+openapi: 3.0.3
+info:
+  title: VPN Bot App API
+  version: 1.0.0
+  description: |
+    REST API for the Android VPN client.
+
+    ## Authentication
+    Login is a one-time Telegram hand-off:
+
+    1. `POST /api/v1/auth/sessions` → `{token, telegram_url}`.
+    2. The app opens `telegram_url`; the bot confirms the user (`/start app_<token>`).
+    3. `GET /api/v1/auth/sessions/{token}?hwid=...` → access JWT + refresh token.
+       The device is bound on this first successful call.
+
+    All authenticated calls must send:
+
+    * `Authorization: Bearer <access_token>`
+    * `X-HWID: <stable device id>`
+
+    ## Device policy
+    One device per account. The first device is bound automatically during the
+    hand-off. Changing the device is an admin-only action: the admin resets the
+    binding in the web panel, after which the app has to repeat the Telegram
+    hand-off. A request from a different HWID receives `403 device_mismatch`.
+
+    ## Time
+    All timestamps are UTC ISO-8601 (`...Z`). The panel displays Vladivostok
+    time (UTC+10) on the server side.
+servers:
+  - url: https://vpn.example.com
+    description: Your deployment (replace with WEB_PUBLIC_URL)
+tags:
+  - name: auth
+  - name: profile
+  - name: subscription
+  - name: events
+  - name: legacy
+
+paths:
+  /api/v1/auth/sessions:
+    post:
+      tags: [auth]
+      summary: Start a Telegram hand-off
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hwid]
+              properties:
+                hwid:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  example: "a1b2c3d4e5f6a7b8"
+                platform:
+                  type: string
+                  maxLength: 32
+                  example: android
+                device_name:
+                  type: string
+                  maxLength: 128
+                  example: Pixel 8
+      responses:
+        "201":
+          description: Pending session
+          headers:
+            Cache-Control:
+              schema: { type: string, example: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSession"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/sessions/{token}:
+    get:
+      tags: [auth]
+      summary: Poll hand-off, receive tokens once
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+        - name: hwid
+          in: query
+          required: false
+          description: Device id; falls back to the value sent when the session was created.
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "200":
+          description: |
+            `status` is `pending`, `missing`, `consumed` or `ready`. Only
+            `ready` carries tokens and the subscription; the session becomes
+            `consumed` after this response.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SessionStatus"
+                  - $ref: "#/components/schemas/AuthResult"
+        "403":
+          $ref: "#/components/responses/DeviceMismatch"
+        "404":
+          description: Session expired or unknown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token, hwid]
+              properties:
+                refresh_token: { type: string, minLength: 16 }
+                hwid: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "200":
+          description: New token pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tokens"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeviceMismatch"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke all refresh tokens of the account
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  revoked: { type: integer }
+
+  /api/v1/me:
+    get:
+      tags: [profile]
+      summary: Account status and bound device
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeviceMismatch"
+
+  /api/v1/subscription:
+    get:
+      tags: [subscription]
+      summary: Subscription URL and structured servers
+      parameters:
+        - name: servers
+          in: query
+          required: false
+          description: Set `false` to skip panel calls and return only the status.
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/DeviceMismatch"
+
+  /api/v1/plans:
+    get:
+      tags: [subscription]
+      summary: Public price list
+      security: []
+      responses:
+        "200":
+          description: Plans configured in the bot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  currency: { type: string, example: "₽" }
+                  trial_days: { type: integer, example: 10 }
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Plan"
+
+  /api/v1/trial:
+    post:
+      tags: [subscription]
+      summary: Activate the one-time trial
+      responses:
+        "200":
+          description: Trial activated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  message: { type: string }
+                  expires_at: { type: string, format: date-time, nullable: true }
+                  subscription:
+                    $ref: "#/components/schemas/Subscription"
+        "409":
+          description: Trial already used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Panel error while activating
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/events:
+    get:
+      tags: [events]
+      summary: Notification feed
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, minimum: 1, maximum: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        "200":
+          description: Events, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Event"
+                  unread: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+
+  /api/v1/events/read:
+    post:
+      tags: [events]
+      summary: Mark all events as read
+      responses:
+        "200":
+          description: Updated count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  updated: { type: integer }
+
+  /api/v1/device:
+    get:
+      tags: [profile]
+      summary: Current device binding
+      responses:
+        "200":
+          description: Device info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "403":
+          $ref: "#/components/responses/DeviceMismatch"
+    post:
+      tags: [profile]
+      summary: Verify the device (never binds a new one)
+      description: |
+        A new device is not bound here. After an admin reset the app must
+        repeat the Telegram hand-off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hwid]
+              properties:
+                hwid: { type: string, minLength: 8, maxLength: 128 }
+                platform: { type: string, maxLength: 32 }
+                device_name: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: Device verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "403":
+          $ref: "#/components/responses/DeviceMismatch"
+
+  /api/app-link/sessions:
+    post:
+      deprecated: true
+      tags: [legacy]
+      summary: Legacy hand-off (no tokens)
+      security: []
+      responses:
+        "200":
+          description: Pending session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSession"
+  /api/app-link/sessions/{token}:
+    get:
+      deprecated: true
+      tags: [legacy]
+      summary: Legacy hand-off result (subscription URL only)
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Status and, once, the subscription URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  subscription_url: { type: string }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Hwid:
+      name: X-HWID
+      in: header
+      required: true
+      description: Stable device identifier generated by the app on first launch.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+  responses:
+    Unauthorized:
+      description: Missing/invalid token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    DeviceMismatch:
+      description: Device is not the bound one, or the binding was reset
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+            example:
+              detail:
+                code: device_mismatch
+                message: К аккаунту привязано другое устройство. Смену устройства выполняет администратор.
+                admin_action_required: true
+    RateLimited:
+      description: Too many session requests
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      properties:
+        detail:
+          oneOf:
+            - type: string
+            - type: object
+              properties:
+                code: { type: string }
+                message: { type: string }
+                admin_action_required: { type: boolean }
+    AuthSession:
+      type: object
+      properties:
+        token: { type: string }
+        status: { type: string, example: pending }
+        telegram_url:
+          type: string
+          example: https://t.me/your_bot?start=app_abc123
+        expires_in: { type: integer, example: 600 }
+    SessionStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, missing, consumed, ready]
+    Tokens:
+      type: object
+      properties:
+        token_type: { type: string, example: Bearer }
+        access_token: { type: string }
+        expires_in: { type: integer, example: 43200 }
+        refresh_token: { type: string }
+        refresh_expires_in: { type: integer, example: 7776000 }
+    AuthResult:
+      allOf:
+        - $ref: "#/components/schemas/Tokens"
+        - type: object
+          properties:
+            status: { type: string, example: ready }
+            me:
+              type: object
+              properties:
+                user_id: { type: integer }
+                full_name: { type: string }
+                status: { type: string }
+                device:
+                  $ref: "#/components/schemas/Device"
+            subscription:
+              $ref: "#/components/schemas/Subscription"
+    Device:
+      type: object
+      properties:
+        bound: { type: boolean }
+        platform: { type: string }
+        device_name: { type: string }
+        bound_at: { type: string, format: date-time, nullable: true }
+        last_seen_at: { type: string, format: date-time, nullable: true }
+    Me:
+      type: object
+      properties:
+        user_id: { type: integer }
+        full_name: { type: string }
+        status:
+          type: string
+          enum: [active, expired, blocked, inactive]
+        is_active: { type: boolean }
+        trial_available: { type: boolean }
+        subscription:
+          type: object
+          properties:
+            active: { type: boolean }
+            expires_at: { type: string, format: date-time, nullable: true }
+            days_left: { type: integer, nullable: true }
+        device:
+          $ref: "#/components/schemas/Device"
+    Subscription:
+      type: object
+      properties:
+        active: { type: boolean }
+        status:
+          type: string
+          enum: [active, expired, blocked, inactive]
+        expires_at: { type: string, format: date-time, nullable: true }
+        days_left: { type: integer, nullable: true }
+        sub_url:
+          type: string
+          example: https://subs.example.com:2095/sub/ivan
+        panel_error:
+          type: boolean
+          description: Present when the 3x-ui panel could not be reached.
+        servers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Server"
+    Server:
+      type: object
+      properties:
+        id: { type: integer, example: 8 }
+        remark: { type: string }
+        protocol: { type: string, example: vless }
+        address: { type: string }
+        port: { type: integer }
+        network: { type: string, example: tcp }
+        security: { type: string, example: reality }
+        sni: { type: string }
+        fingerprint: { type: string, example: chrome }
+        flow: { type: string, example: xtls-rprx-vision }
+        reality:
+          type: object
+          nullable: true
+          properties:
+            public_key: { type: string }
+            short_id: { type: string }
+            server_name: { type: string }
+            spider_x: { type: string }
+        link:
+          type: string
+          nullable: true
+          example: vless://uuid@vpn.example.com:443?type=tcp&security=reality...
+    Plan:
+      type: object
+      properties:
+        code: { type: string, example: plan30 }
+        days: { type: integer, example: 30 }
+        price: { type: number, example: 150 }
+        price_text: { type: string, example: 150 ₽ }
+        title: { type: string, example: 1 месяц }
+    Event:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        title: { type: string }
+        text: { type: string }
+        is_read: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+security:
+  - bearerAuth: []

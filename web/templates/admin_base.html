@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0f1d">
+    <meta name="description" content="Административная панель управления VPN.">
+    <title>{% block title %}Админ-панель — VPN{% endblock %}</title>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+    <link rel="stylesheet" href="/static/admin.css?v=20261125a">
+</head>
+<body>
+{% set path = request.url.path %}
+<div class="vl">
+    <div class="w">
+
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN <small>админ</small></div>
+            <a class="ib" href="/admin/history" title="Уведомления">
+                🕘<em id="bell-dot" style="display:{% if unread is defined and unread %}flex{% else %}none{% endif %};">{% if unread is defined and unread %}{{ unread }}{% endif %}</em>
+            </a>
+            <a class="ib" href="/admin/logout" title="Выйти">⏏</a>
+        </div>
+
+        <div class="tabs admin">
+            <a class="tab{% if path == '/admin/dashboard' %} on{% endif %}" href="/admin/dashboard">Дашборд</a>
+            <a class="tab{% if path == '/admin/users' %} on{% endif %}" href="/admin/users">Пользователи</a>
+            <a class="tab{% if path == '/admin/groups' %} on{% endif %}" href="/admin/groups">Группы</a>
+            <a class="tab{% if path == '/admin/payments' %} on{% endif %}" href="/admin/payments">Платежи</a>
+            <a class="tab{% if path == '/admin/broadcast' %} on{% endif %}" href="/admin/broadcast">Рассылка</a>
+            <a class="tab{% if path == '/admin/clients' %} on{% endif %}" href="/admin/clients">Клиенты</a>
+            <a class="tab{% if path == '/admin/settings' %} on{% endif %}" href="/admin/settings">Настройки</a>
+            <a class="tab{% if path == '/admin/history' %} on{% endif %}" href="/admin/history">Уведомления</a>
+        </div>
+
+        <main>
+            {% block content %}{% endblock %}
+        </main>
+
+        <div class="foot">VPN · панель администратора</div>
+
+        <div class="bn">
+            <a href="/admin/dashboard" class="{% if path == '/admin/dashboard' %}on{% endif %}"><i>📊</i>Дашборд</a>
+            <a href="/admin/users" class="{% if path == '/admin/users' %}on{% endif %}"><i>👥</i>Люди</a>
+            <a href="/admin/groups" class="{% if path == '/admin/groups' %}on{% endif %}"><i>👪</i>Группы</a>
+            <a href="/admin/payments" class="{% if path == '/admin/payments' %}on{% endif %}"><i>💳</i>Оплаты</a>
+            <a href="/admin/broadcast" class="{% if path == '/admin/broadcast' %}on{% endif %}"><i>📣</i>Рассылка</a>
+            <a href="/admin/settings" class="{% if path == '/admin/settings' %}on{% endif %}"><i>⚙️</i>Настройки</a>
+        </div>
+    </div>
+</div>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,197 @@
+{% extends "admin_base.html" %}
+{% block title %}Импорт 3x-ui — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+{% if last_errors %}
+<div class="alert warn"><div class="ai">!</div><div class="t"><b>Ошибки при применении</b>
+  <div class="m" style="white-space:pre-wrap;">{% for e in last_errors %}• {{ e }}\n{% endfor %}</div>
+</div></div>
+{% endif %}
+
+<div class="card">
+  <div class="dh">
+    <div class="t">
+      <h2>Импорт / привязка клиентов 3x-ui</h2>
+      <div class="m">Сканирование панели, сопоставление с пользователями бота, массовый импорт и привязка</div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+    <form method="post" action="/admin/import/all"
+          onsubmit="return confirm('Импортировать всех клиентов из 3x-ui? Клиенты с Telegram ID сразу получат доступ к панели.');">
+      <button type="submit" class="b ok">📥 Импортировать всех из 3x-ui</button>
+    </form>
+    <form method="post" action="/admin/import/scan">
+      <button type="submit" class="b ok">🔄 Сканировать 3x-ui</button>
+    </form>
+    {% if scan %}
+    <form method="post" action="/admin/import/clear">
+      <button type="submit" class="b ghost">Очистить результат</button>
+    </form>
+    {% endif %}
+    <a class="b ghost" href="/admin/clients">К клиентам 3x-ui</a>
+  </div>
+
+  {% if scan %}
+  <div style="margin-top:12px;" class="m">
+    Сканирование: <b>{{ scan.scanned_at }}</b> · Всего: <b>{{ scan.counts.total }}</b>,
+    новые: <b>{{ scan.counts.new }}</b>,
+    совпадение по TG: <b>{{ scan.counts.match_tg }}</b>,
+    уже привязаны: <b>{{ scan.counts.linked }}</b>,
+    импортированы: <b>{{ scan.counts.imported }}</b>,
+    конфликты: <b>{{ scan.counts.conflict }}</b>
+  </div>
+  {% else %}
+  <div class="m" style="margin-top:12px;">Нажмите «Сканировать 3x-ui», чтобы загрузить клиентов панели и получить рекомендации по импорту/привязке. Перед применением доступна проверка (dry-run).</div>
+  {% endif %}
+</div>
+
+{% if scan and scan.rows %}
+<form method="post" action="/admin/import/apply" id="import-form">
+  <div class="card">
+    <div class="dh">
+      <div class="t"><h2>Результаты сопоставления</h2><div class="m">Выберите действие для каждого клиента и примените</div></div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px; align-items:center;">
+      <button type="button" class="b sm ghost" onclick="setSuggested()">Применить рекомендации</button>
+      <button type="button" class="b sm ghost" onclick="setAll('skip')">Все: пропустить</button>
+      <button type="button" class="b sm ghost" onclick="setNew('import')">Новые: импортировать</button>
+      <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+        <input type="checkbox" name="dry_run" value="1"> Проверка без изменений (dry-run)
+      </label>
+      <button type="submit" class="b sm ok" onclick="return confirmApply(this);">✅ Применить выбранное</button>
+    </div>
+
+    <div class="tbl-wrap">
+      <table class="responsive">
+        <thead>
+          <tr>
+            <th>Клиент (3x-ui)</th>
+            <th>TG / Sub</th>
+            <th>Инбаунды</th>
+            <th>Статус</th>
+            <th>Сопоставление</th>
+            <th>Действие</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in scan.rows %}
+          <tr data-suggested="{{ r.suggested }}" data-linked="{{ r.linked_user_id or '' }}" data-status="{{ r.status }}">
+            <td data-label="Клиент" class="wrap">
+              <div><b>{{ r.email }}</b></div>
+              <div class="m">panel id: {{ r.panel_id if r.panel_id is not none else '—' }} · {{ '🟢 вкл' if r.enable else '🔴 выкл' }} · до {{ r.expiry_text }}</div>
+            </td>
+            <td data-label="TG/Sub" class="wrap">
+              <div>TG: {{ r.tg_id if r.tg_id else '—' }}</div>
+              <div class="m">subId: {{ r.sub_id or '—' }}</div>
+            </td>
+            <td data-label="Инбаунды" class="wrap">{{ r.inbound_names }}</td>
+            <td data-label="Статус">
+              {% if r.status == 'new' %}<span class="badge badge-wait">Новый</span>
+              {% elif r.status == 'match_tg' %}<span class="badge badge-ok">Совпадение TG</span>
+              {% elif r.status == 'imported' %}<span class="badge">Импортирован</span>
+              {% elif r.status == 'linked' %}<span class="badge badge-ok">Привязан</span>
+              {% elif r.status == 'conflict' %}<span class="badge badge-off">Конфликт</span>
+              {% else %}<span class="badge">{{ r.status }}</span>{% endif %}
+            </td>
+            <td data-label="Сопоставление" class="wrap">
+              {% if r.linked_label %}
+                <div>{{ r.linked_label }}</div>
+                <div class="m">по: {{ r.match_reason or '—' }}</div>
+              {% else %}
+                <div class="m">совпадений не найдено</div>
+              {% endif %}
+            </td>
+            <td data-label="Действие" class="wrap">
+              <select name="action__{{ r.panel_id if r.panel_id is not none else ('email__' ~ r.email) }}" class="row-action" style="min-width:180px;">
+                <option value="skip">— Пропустить</option>
+                <option value="import" {% if r.suggested == 'import' %}selected{% endif %}>Импортировать (новый)</option>
+                {% if r.linked_user_id %}
+                <option value="update:{{ r.linked_user_id }}" {% if r.suggested == 'update' %}selected{% endif %}>Обновить данные пользователя #{{ r.linked_user_id }}</option>
+                <option value="link:{{ r.linked_user_id }}" {% if r.suggested == 'link' %}selected{% endif %}>Привязать к пользователю #{{ r.linked_user_id }}</option>
+                {% endif %}
+                <option value="link_custom">Привязать к ID пользователя…</option>
+              </select>
+              <div style="margin-top:6px;">
+                <input type="number" name="linkid__{{ r.panel_id if r.panel_id is not none else ('email__' ~ r.email) }}" placeholder="ID пользователя (для привязки)" style="width:100%; max-width:220px;">
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+        <input type="checkbox" name="dry_run" value="1"> Проверка без изменений (dry-run)
+      </label>
+      <button type="submit" class="b ok" onclick="return confirmApply(this);">✅ Применить выбранное</button>
+    </div>
+    <div class="m" style="margin-top:8px;">«Импортировать» создаёт сервисного пользователя в БД бота (без реального TG) или обновляет, если запись по email/panel id уже есть. «Привязать» обновляет выбранного пользователя данными клиента 3x-ui (срок, активность, uuid, инбаунд, panel id). Действия не изменяют ссылки/ключи подписки в 3x-ui.</div>
+  </div>
+</form>
+{% endif %}
+
+{% if users %}
+<div class="card">
+  <div class="dh"><div class="t"><h2>Пользователи бота (для справки)</h2><div class="m">ID можно указать при ручной привязке</div></div></div>
+  <div class="tbl-wrap">
+    <table class="responsive">
+      <thead><tr><th>ID</th><th>Имя</th><th>TG ID</th><th>Email</th><th>Флаги</th></tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td data-label="ID">{{ u.id }}</td>
+          <td data-label="Имя" class="wrap">{{ u.full_name }}</td>
+          <td data-label="TG ID">{{ u.tg_id }}</td>
+          <td data-label="Email" class="wrap">{{ u.email }}</td>
+          <td data-label="Флаги">
+            {% if u.is_imported %}<span class="badge">импорт</span>{% endif %}
+            {% if u.panel_client_id %}<span class="badge">panel {{ u.panel_client_id }}</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setAll(val) {
+  document.querySelectorAll('.row-action').forEach(function(sel){ sel.value = val; });
+}
+function setNew(val) {
+  document.querySelectorAll('tr[data-status="new"] .row-action').forEach(function(sel){ sel.value = val; });
+}
+function setSuggested() {
+  document.querySelectorAll('tr[data-suggested]').forEach(function(tr){
+    var sel = tr.querySelector('.row-action');
+    if (!sel) return;
+    var s = tr.getAttribute('data-suggested');
+    var linked = tr.getAttribute('data-linked');
+    var target = 'skip';
+    if (s === 'import') target = 'import';
+    else if (s === 'update' && linked) target = 'update:' + linked;
+    else if (s === 'link' && linked) target = 'link:' + linked;
+    else if (s === 'skip') target = 'skip';
+    // if option exists select it, else fallback
+    var opt = Array.from(sel.options).find(function(o){ return o.value === target; });
+    sel.value = opt ? target : 'skip';
+  });
+}
+function confirmApply(btn) {
+  var form = btn && btn.closest ? btn.closest('form') : null;
+  var dry = form ? form.querySelector('input[name="dry_run"]') : document.querySelector('input[name="dry_run"]');
+  var msg = dry && dry.checked ? 'Выполнить проверку (без изменений в БД)?' : 'Применить выбранные действия импорта/привязки?';
+  return confirm(msg);
+}
+</script>
+{% endblock %}

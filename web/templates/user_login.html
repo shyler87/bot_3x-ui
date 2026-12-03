@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0f1d">
+    <meta name="description" content="Безопасная панель управления подпиской VPN.">
+    <meta name="referrer" content="no-referrer">
+    <title>Панель VPN</title>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div class="vl">
+    <div class="w" style="max-width:440px;">
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN</div>
+        </div>
+
+        <main class="card" style="margin-top:6vh;">
+            <div style="text-align:center; margin-bottom:18px;">
+                <div style="width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#6d7dff,#a96bff);display:grid;place-items:center;font-size:30px;margin:0 auto 12px;box-shadow:0 10px 26px rgba(109,125,255,.35);">🛡</div>
+                <h2 style="font-size:22px; margin-bottom:4px;">VPN панель</h2>
+                <div class="m">Вход и управление подпиской</div>
+            </div>
+
+            <div id="status"></div>
+
+            <!-- Шаг 1: автоматический вход / регистрация -->
+            <div id="step-auto" style="display:none;">
+                <div class="m">Определяем ваш Telegram аккаунт…</div>
+            </div>
+
+            <!-- Шаг 2: регистрация нового пользователя -->
+            <form id="register-form" style="display:none;">
+                <div class="field">
+                    <label for="full_name">Как вас зовут?</label>
+                    <input type="text" id="full_name" name="full_name" required
+                           minlength="2" maxlength="64" placeholder="Иван" autocomplete="name">
+                    <div class="hint">Это имя будет использоваться в панели 3x-ui и в ссылке на подписку.</div>
+                </div>
+                <button type="submit" class="b full">📝 Подать заявку на доступ</button>
+            </form>
+
+            <!-- Панель открыта вне Telegram -->
+            <div id="manual" style="display:none;">
+                <div class="m" style="margin-bottom:10px;">Для безопасного входа откройте панель кнопкой в Telegram-боте.</div>
+            </div>
+
+            <div style="height:1px;background:#232c47;margin:18px 0;"></div>
+
+            <div class="m" style="text-align:center; margin-bottom:10px;">Нет доступа или ещё не подавали заявку?</div>
+            {% if bot_username %}<a class="b alt full" href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener">🤖 Открыть бота</a>{% endif %}
+            <div class="hint" style="text-align:center; margin-top:10px;">Внутри Telegram вход и регистрация происходят автоматически. Ввод Telegram ID на сайте недоступен в целях защиты аккаунта.</div>
+        </main>
+
+        <div class="foot">VPN · защищённое подключение</div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var statusBox = document.getElementById('status');
+    var stepAuto = document.getElementById('step-auto');
+    var regForm = document.getElementById('register-form');
+    var manual = document.getElementById('manual');
+
+    function show(el) { el.style.display = 'block'; }
+    function hide(el) { el.style.display = 'none'; }
+    function say(text, kind) {
+        var cls = kind === 'bad' ? 'bad' : 'ok';
+        var icon = kind === 'bad' ? '!' : '✓';
+        statusBox.innerHTML = '<div class="alert ' + cls + '" style="margin-bottom:14px;">' +
+            '<div class="ai">' + icon + '</div><div class="t"><div class="m" style="color:#eaf0ff;">' +
+            text + '</div></div></div>';
+    }
+
+    var approvalTimer = null;
+    function checkApproval() {
+        approvalTimer = null;
+        fetch('/api/miniapp-status', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data && data.status === 'approved' && data.redirect) {
+                    window.location.replace(data.redirect);
+                    return;
+                }
+                if (data && data.status === 'rejected') {
+                    hide(regForm);
+                    say('❌ Заявка отклонена. Вы можете подать её снова.', 'bad');
+                    var btn = regForm.querySelector('button');
+                    btn.disabled = false;
+                    btn.textContent = '📝 Подать заявку на доступ';
+                    document.getElementById('full_name').disabled = false;
+                    show(regForm);
+                    return;
+                }
+                if (data && data.status === 'new') {
+                    say('Введите имя, чтобы отправить заявку на доступ.');
+                    show(regForm);
+                    return;
+                }
+                if (data && data.status === 'pending') {
+                    say('⏳ Заявка отправлена. Ожидайте одобрения администратора — панель откроется автоматически.');
+                }
+                approvalTimer = window.setTimeout(checkApproval, 4000);
+            })
+            .catch(function () {
+                approvalTimer = window.setTimeout(checkApproval, 5000);
+            });
+    }
+
+    var tg = window.Telegram && window.Telegram.WebApp;
+    var miniappSession = {{ 'true' if miniapp_session else 'false' }};
+
+    // Bind submission before any early return: in a Mini App session the
+    // second page may not expose Telegram SDK, but the form must still work.
+    regForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var name = document.getElementById('full_name').value.trim();
+        var body = new URLSearchParams();
+        body.append('full_name', name);
+        // The server already verified Telegram initData on /miniapp and keeps
+        // the identity in a signed, httpOnly session for internal navigation.
+        body.append('init_data', (tg && tg.initData) ? tg.initData : '');
+
+        var btn = regForm.querySelector('button');
+        btn.disabled = true;
+        btn.textContent = '⏳ Отправляем…';
+
+        fetch('/api/register', { method: 'POST', body: body })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data && data.ok) {
+                    say('✅ ' + (data.message || 'Заявка отправлена'));
+                    btn.textContent = '✅ Заявка отправлена';
+                    btn.disabled = true;
+                    document.getElementById('full_name').disabled = true;
+                    checkApproval();
+                } else if (data && data.token) {
+                    window.location.replace('/user/dashboard?token=' + encodeURIComponent(data.token));
+                } else {
+                    say('❌ ' + ((data && data.error) || 'Не удалось отправить заявку'), 'bad');
+                    btn.disabled = false;
+                    btn.textContent = '📝 Подать заявку на доступ';
+                }
+            })
+            .catch(function () {
+                say('❌ Ошибка сети. Попробуйте ещё раз.', 'bad');
+                btn.disabled = false;
+                btn.textContent = '📝 Подать заявку на доступ';
+            });
+    });
+
+    if (!tg || !tg.initData) {
+        hide(stepAuto);
+        if (miniappSession) {
+            hide(regForm);
+            say('Проверяем статус заявки…');
+            checkApproval();
+            return;
+        }
+        show(manual);
+        return;
+    }
+
+    tg.ready();
+    tg.expand();
+    show(stepAuto);
+
+    fetch('/api/miniapp-token', {
+        method: 'POST',
+        headers: { 'X-Telegram-Init-Data': tg.initData }
+    })
+        .then(function (r) {
+            return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+        })
+        .then(function (res) {
+            if (res.ok && res.data && res.data.token) {
+                window.location.replace('/user/dashboard?token=' + encodeURIComponent(res.data.token));
+                return;
+            }
+            if (res.data && res.data.error === 'no access') {
+                hide(stepAuto);
+                say('Аккаунт найден, но доступ ещё не выдан. Заполните форму — заявку рассмотрит администратор.');
+                show(regForm);
+                return;
+            }
+            hide(stepAuto);
+            show(manual);
+        })
+        .catch(function () {
+            hide(stepAuto);
+            show(manual);
+        });
+})();
+</script>
+</body>
+</html>

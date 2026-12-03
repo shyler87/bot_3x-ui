@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0b0f1d">
+    <title>Заказ №{{ payment.id }} — VPN</title>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div class="vl">
+    <div class="w">
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN</div>
+            <a class="ib" href="/user/dashboard?token={{ token }}" title="В меню">←</a>
+        </div>
+
+        <div class="card hero {% if payment.status == 'confirmed' %}ok{% elif payment.status == 'pending' %}warn{% endif %}">
+            <div class="tp">
+                <div>
+                    <div class="pill">
+                        <span class="ic">{% if payment.status == 'confirmed' %}✓{% elif payment.status == 'pending' %}…{% else %}!{% endif %}</span>
+                        {% if payment.status == 'confirmed' %}Оплата подтверждена{% elif payment.status == 'pending' %}Ожидает оплаты{% else %}Оплата отклонена{% endif %}
+                    </div>
+                </div>
+            </div>
+            <h1>{{ payment.plan_title }}</h1>
+            <div class="met">
+                <div><b>{{ payment.amount | priceformat }} {{ currency }}</b><span>сумма</span></div>
+                <div><b>№{{ payment.id }}</b><span>заказ</span></div>
+            </div>
+            {% if recipient and recipient.id != user.id %}
+            <div class="hero-sub">Получатель: {{ recipient.full_name }}</div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2>Статус заказа</h2>
+            <div class="m">{{ status_text }}</div>
+            <div class="metrics" style="margin-top:12px;">
+                <div class="metric"><span class="mv">{{ payment.created_at | vldt }}</span><span class="ml">создан</span></div>
+                <div class="metric">
+                    <span class="mv">{% if payment.processed_at %}{{ payment.processed_at | vldt }}{% else %}-{% endif %}</span>
+                    <span class="ml">обработан</span>
+                </div>
+            </div>
+        </div>
+
+        {% if payment.status == 'pending' %}
+        <div class="card">
+            <h2>Реквизиты для оплаты</h2>
+            {% if payment_details %}
+            <div class="link" style="margin-top:8px;">
+                <code id="details" style="white-space:pre-line; font-size:13px; color:#eaf0ff;">{{ payment_details }}</code>
+            </div>
+            <button class="b ghost full" type="button" style="margin-top:10px;" onclick="copyText('details', this)">📋 Скопировать реквизиты</button>
+            {% else %}
+            <div class="m">Реквизиты пока не настроены администратором.</div>
+            {% endif %}
+            {% if payment_contact %}
+            <div class="m" style="margin-top:10px;">Контакт: <b style="color:#eaf0ff;">{{ payment_contact }}</b></div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <div class="m">Статус обновляется автоматически. Если оплата не подтверждена дольше 15 минут — напишите администратору.</div>
+            <a class="b ghost full" href="/user/order/{{ payment.id }}?token={{ token }}" style="margin-top:12px;">🔄 Обновить статус</a>
+        </div>
+        {% endif %}
+
+        {% if payment.status == 'confirmed' %}
+        <a class="b ok full" href="/user/dashboard?token={{ token }}" style="margin-bottom:14px;">🔗 Перейти в подписку</a>
+        {% endif %}
+
+        {% if payment.status == 'rejected' %}
+        <div class="alert bad">
+            <div class="ai">!</div>
+            <div class="t">
+                <b>Оплата не подтверждена</b>
+                <div class="m">Обратитесь к администратору, чтобы уточнить детали, и создайте заказ заново.</div>
+            </div>
+        </div>
+        <a class="b full" href="/user/dashboard?token={{ token }}" style="margin-bottom:14px;">Выбрать тариф</a>
+        {% endif %}
+
+        <div class="foot">VPN · заказ №{{ payment.id }}</div>
+    </div>
+</div>
+
+<div class="toast" id="toast">Готово</div>
+
+<script>
+/* Auto-refresh the order status while it is pending */
+{% if payment.status == 'pending' %}
+setTimeout(function () { window.location.reload(); }, 20000);
+{% endif %}
+
+function copyText(id, btn) {
+    var el = document.getElementById(id);
+    if (!el) { return; }
+    var text = el.innerText.trim();
+    var old = btn ? btn.textContent : '';
+    function done() {
+        var t = document.getElementById('toast');
+        t.classList.add('on');
+        setTimeout(function () { t.classList.remove('on'); }, 1800);
+        if (btn) {
+            btn.textContent = '✅ Скопировано';
+            setTimeout(function () { btn.textContent = old; }, 1800);
+        }
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done);
+    } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+    }
+}
+</script>
+</body>
+</html>

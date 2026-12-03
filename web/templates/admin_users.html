@@ -1,0 +1,68 @@
+{% extends "admin_base.html" %}
+{% block title %}Пользователи — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Пользователи{% if filter_title %}: {{ filter_title }}{% endif %}</h2>
+            <div class="m">{% if filter_title %}Показано {{ users | length }} из {{ all_count }} · <a href="/admin/users{% if q %}?q={{ q | urlencode }}{% endif %}">сбросить фильтр</a>{% else %}Заявки, доступ и подписки{% endif %}</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <a class="b sm" href="/admin/import">📥 Импорт 3x-ui</a>
+            <span class="cnt">{{ users | length }}</span>
+        </div>
+    </div>
+
+    <form class="search-bar" method="get" action="/admin/users">
+        {% if filter %}<input type="hidden" name="filter" value="{{ filter }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Поиск по имени…" aria-label="Поиск пользователя по имени">
+        <button class="b sm ok" type="submit">🔍 Найти</button>
+        {% if q %}<a class="b sm ghost" href="/admin/users{% if filter %}?filter={{ filter }}{% endif %}" title="Очистить поиск">✕</a>{% endif %}
+    </form>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px;">
+        <a class="b sm {% if not filter %}ok{% else %}ghost{% endif %}" href="/admin/users{% if q %}?q={{ q | urlencode }}{% endif %}">Все</a>
+        <a class="b sm {% if filter == 'active' %}ok{% else %}ghost{% endif %}" href="/admin/users?filter=active{{ q_query }}">Активные</a>
+        <a class="b sm {% if filter == 'approved' %}ok{% else %}ghost{% endif %}" href="/admin/users?filter=approved{{ q_query }}">Одобрено</a>
+        <a class="b sm {% if filter == 'pending_requests' %}ok{% else %}ghost{% endif %}" href="/admin/users?filter=pending_requests{{ q_query }}">Ожидают заявки</a>
+        <a class="b sm {% if filter == 'pending_payments' %}ok{% else %}ghost{% endif %}" href="/admin/users?filter=pending_payments{{ q_query }}">Ожидают оплаты</a>
+        <a class="b sm {% if filter == 'trial_used' %}ok{% else %}ghost{% endif %}" href="/admin/users?filter=trial_used{{ q_query }}">Триал использован</a>
+        <a class="b sm {% if filter == 'inactive' %}ok{% else %}ghost{% endif %}" href="/admin/users?filter=inactive{{ q_query }}">Неактивные</a>
+    </div>
+
+    {% if users %}
+    <div class="user-grid">
+        {% for user in users %}
+        <div class="user-card {% if not user.is_approved %}uc-wait{% elif user.is_active %}uc-ok{% else %}uc-off{% endif %}">
+            <div class="uc-head">
+                <div class="uc-avatar">{{ (user.full_name or '?')[:1] | upper }}</div>
+                <div class="uc-id">
+                    <b>{{ user.full_name }}</b>
+                    <span>{{ ('@' + user.username) if user.username else 'без username' }}</span>
+                </div>
+                {% if not user.is_approved %}
+                    <span class="badge badge-wait">⏳ Ожидает</span>
+                {% elif user.is_active %}
+                    <span class="badge badge-ok">✅ Активен</span>
+                {% else %}
+                    <span class="badge badge-off">❌ Неактивен</span>
+                {% endif %}
+            </div>
+            <div class="uc-rows">
+                <div class="uc-row"><span>Срок</span><b>{% if user.subscription_expires_at %}{{ user.subscription_expires_at | vld }}{% else %}—{% endif %}</b></div>
+            </div>
+            <div class="uc-actions">
+                <a class="b sm ghost full" href="/admin/user/{{ user.id }}/edit">✏️ Редактировать</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">{% if filter_title %}Пользователи не найдены: {{ filter_title }}{% else %}Пользователей пока нет{% endif %}</div>
+    {% endif %}
+</div>
+{% endblock %}

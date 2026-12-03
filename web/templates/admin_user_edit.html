@@ -1,0 +1,236 @@
+{% extends "admin_base.html" %}
+{% block title %}Редактирование пользователя — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+<div class="card">
+  <div class="user-identity">
+    <div class="user-avatar">{{ (user.full_name or '?')[:1] }}</div>
+    <div class="ui">
+      <b>{{ user.full_name or '—' }}</b>
+      <span>{{ ('@' + user.username) if user.username else ('tg ' ~ user.tg_id) }}</span>
+    </div>
+    <span class="badge {{ 'badge-ok' if user.is_active else 'badge-off' }}">{{ 'Активен' if user.is_active else 'Неактивен' }}</span>
+  </div>
+  <div class="dh">
+    <div class="t">
+      <h2>Редактирование пользователя</h2>
+      <div class="m">ID в базе: {{ user.id }} · Email: {{ user.email }}</div>
+    </div>
+    <a class="b sm ghost" href="/admin/users">← Назад</a>
+  </div>
+
+  <form method="post" action="/admin/user/{{ user.id }}/edit" style="margin-top:12px;">
+    <div class="field" style="margin-bottom:12px;">
+      <label for="tg_id"><b>Telegram ID</b></label>
+      <input type="number" id="tg_id" name="tg_id" value="{{ user.tg_id }}" required style="width:100%; max-width:320px;">
+      <div class="m" style="margin-top:6px;">Укажите реальный числовой Telegram ID пользователя. Для импортированных записей может быть отрицательным служебным значением — замените его на реальный ID, чтобы привязать аккаунт.</div>
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label for="full_name"><b>Имя</b></label>
+      <input type="text" id="full_name" name="full_name" value="{{ user.full_name }}" style="width:100%; max-width:420px;">
+    </div>
+
+    <div class="field" style="margin-bottom:12px;">
+      <label for="username"><b>Username (без @)</b></label>
+      <input type="text" id="username" name="username" value="{{ user.username or '' }}" style="width:100%; max-width:320px;">
+    </div>
+
+    <div class="m" style="margin-bottom:12px;">
+      UUID: <code>{{ user.uuid }}</code><br>
+      Panel client ID: {{ user.panel_client_id if user.panel_client_id is not none else '—' }} ·
+      Импортирован: {{ 'да' if user.is_imported else 'нет' }} ·
+      Одобрен: {{ 'да' if user.is_approved else 'нет' }} ·
+      Активен: {{ 'да' if user.is_active else 'нет' }}
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="submit" class="b ok">💾 Сохранить</button>
+      <a class="b ghost" href="/admin/users">Отмена</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="dh">
+    <div class="t">
+      <h2>Управление</h2>
+      <div class="m">Одобрение, доступ и удаление пользователя</div>
+    </div>
+  </div>
+  <div class="actions" style="margin-top:12px;">
+    {% if not user.is_approved %}
+    <form method="post" action="/admin/approve/{{ user.id }}">
+      <button type="submit" class="b sm ok">✅ Одобрить</button>
+    </form>
+    <form method="post" action="/admin/reject/{{ user.id }}">
+      <button type="submit" class="b sm danger">❌ Отклонить</button>
+    </form>
+    {% elif user.is_active %}
+    <form method="post" action="/admin/deactivate/{{ user.id }}">
+      <button type="submit" class="b sm danger">🔴 Выключить</button>
+    </form>
+    {% else %}
+    <form method="post" action="/admin/activate/{{ user.id }}">
+      <button type="submit" class="b sm ok">🟢 Включить</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/admin/delete/{{ user.id }}" onsubmit="return confirm('Удалить пользователя?');">
+      <button type="submit" class="b sm ghost">🗑 Удалить</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="dh">
+    <div class="t">
+      <h2>Подписка</h2>
+      <div class="m">Данные из 3x-ui и состояние доступа</div>
+    </div>
+    <span class="badge {{ 'badge-ok' if user.is_active else 'badge-off' }}">
+      {{ '🟢 Активен' if user.is_active else '🔴 Неактивен' }}
+    </span>
+  </div>
+
+  {% if panel_error %}
+  <div class="alert bad"><div class="ai">!</div><div class="t"><b>3x-ui недоступен</b><div class="m">{{ panel_error }}</div></div></div>
+  {% elif panel %}
+  <div class="info-row">
+    <span class="info-label">Статус в панели</span>
+    <span class="info-value">{{ '🟢 Включён' if panel.enable else '🔴 Выключен' }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Доступ до (3x-ui)</span>
+    <span class="info-value">{% if panel.expiry %}{{ panel.expiry | vldt }}{% else %}бессрочно{% endif %}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Доступ до (БД бота)</span>
+    <span class="info-value">{% if user.subscription_expires_at %}{{ user.subscription_expires_at | vldt }}{% else %}—{% endif %}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Трафик</span>
+    <span class="info-value">{{ panel.traffic_used }} / {{ panel.traffic_limit }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Инбаунды</span>
+    <span class="info-value">{{ panel.inbound_names }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">TG ID / subId в панели</span>
+    <span class="info-value">{{ panel.tg_id if panel.tg_id is not none else '—' }} / {{ panel.sub_id }}</span>
+  </div>
+  <div class="info-row">
+    <span class="info-label">Ссылка на подписку</span>
+    <span class="info-value">
+      {% if panel.sub_link != '—' %}<a href="{{ panel.sub_link }}" target="_blank" rel="noopener">{{ panel.sub_link }}</a>{% else %}—{% endif %}
+    </span>
+  </div>
+  {% else %}
+  <div class="empty">Клиент 3x-ui для этого пользователя не найден</div>
+  {% endif %}
+
+  <h3 style="margin:18px 0 8px;">Продлить подписку</h3>
+  <div class="actions">
+    {% for plan in plans %}
+    <form method="post" action="/admin/user/{{ user.id }}/extend" onsubmit="return confirm('Продлить подписку на {{ plan.days }} дн.?');">
+      <input type="hidden" name="days" value="{{ plan.days }}">
+      <button type="submit" class="b sm ok">+ {{ plan.title }}</button>
+    </form>
+    {% endfor %}
+    {% if not plans %}<span class="m">Тарифы не настроены</span>{% endif %}
+  </div>
+  <form method="post" action="/admin/user/{{ user.id }}/extend" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:end;" onsubmit="return confirm('Установить срок подписки до выбранной даты?');">
+    <div class="fg" style="flex:1;min-width:220px;margin:0;">
+      <label for="expires_at">Продлить до даты (Владивосток, UTC+10)</label>
+      <input id="expires_at" name="expires_at" type="datetime-local" required>
+    </div>
+    <button type="submit" class="b sm ok" style="width:auto;">Установить дату</button>
+  </form>
+
+  <h3 style="margin:18px 0 8px;">Пробный период</h3>
+  <div class="m" style="margin-bottom:8px;">
+    Флаг в БД: {{ 'использован' if user.trial_used else 'не использован' }} ·
+    Запись TG ID: {{ 'есть' if trial_used_global else 'нет' }}
+  </div>
+  <div class="actions">
+    {% if user.tg_id > 0 %}
+    <form method="post" action="/admin/user/{{ user.id }}/trial/grant" onsubmit="return confirm('Выдать пробный период заново? Срок подписки будет пересчитан.');">
+      <button type="submit" class="b sm ok">🎁 Выдать триал</button>
+    </form>
+    {% endif %}
+    {% if user.trial_used or trial_used_global %}
+    <form method="post" action="/admin/user/{{ user.id }}/trial/reset" onsubmit="return confirm('Сбросить признак использованного триала?');">
+      <button type="submit" class="b sm ghost">🔄 Сбросить триал</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="dh">
+    <div class="t">
+      <h2>История платежей</h2>
+      <div class="m">{{ payments | length }} заявок</div>
+    </div>
+  </div>
+  {% if payments %}
+  <div class="tbl-wrap">
+    <table class="responsive">
+      <thead>
+        <tr><th>ID</th><th>Тариф</th><th>Сумма</th><th>Создан</th><th>Статус</th><th>Обработано</th></tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td data-label="ID">#{{ p.id }}</td>
+          <td data-label="Тариф">{{ p.plan_title }}</td>
+          <td data-label="Сумма">{{ p.amount | priceformat }} {{ currency }}</td>
+          <td data-label="Создан">{{ p.created_at | vldt }}</td>
+          <td data-label="Статус">
+            {% if p.status == 'pending' %}<span class="badge badge-wait">⏳ Ожидает</span>
+            {% elif p.status == 'confirmed' %}<span class="badge badge-ok">✅ Подтверждено</span>
+            {% else %}<span class="badge badge-off">❌ Отклонено</span>{% endif %}
+          </td>
+          <td data-label="Обработано" class="wrap">
+            {% if p.processed_at %}{{ p.processed_at | vldt }}{% else %}—{% endif %}
+            {% if p.reject_reason %}<div class="m">Причина: {{ p.reject_reason }}</div>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">Платежей нет</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="dh">
+    <div class="t">
+      <h2>Последние события</h2>
+      <div class="m">Не более 10 последних записей</div>
+    </div>
+    <a class="b sm ghost" href="/admin/history">Вся история</a>
+  </div>
+  {% if events %}
+  <div class="feed">
+    {% for e in events %}
+    <div class="feed-item {% if not e.is_read %}unread{% endif %}">
+      <div class="ico">{% if e.type == 'payment' %}💳{% elif e.type == 'trial' %}🎁{% elif e.type == 'expire' or e.type == 'expire_soon' %}⏰{% elif e.type == 'request' %}📝{% elif e.type == 'approve' %}✅{% elif e.type == 'reject' %}❌{% else %}🔔{% endif %}</div>
+      <div class="body">
+        <div class="t">{{ e.title }}</div>
+        {% if e.text %}<div class="d">{{ e.text }}</div>{% endif %}
+        <div class="ts">{{ e.created_at | vldt }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">Событий нет</div>
+  {% endif %}
+</div>
+{% endblock %}

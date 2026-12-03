@@ -1,0 +1,70 @@
+{% extends "admin_base.html" %}
+{% block title %}Клиенты 3x-ui — VPN{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Клиенты 3x-ui</h2>
+            <div class="m">Клиенты удалённой панели</div>
+        </div>
+        <span class="cnt">{{ clients | length }}</span>
+    </div>
+
+    {% if xui_error or (xui_status and not xui_status.ok) %}
+    <div class="alert bad"><div class="ai">!</div><div class="t"><b>3x-ui недоступен — данные не загружены</b>
+        <div class="m">{{ xui_error or (xui_status.error if xui_status else '') }}</div>
+        {% if xui_status %}<div class="m">Последняя проверка: {{ xui_status.checked_at | vldt }}</div>{% endif %}
+    </div></div>
+    {% endif %}
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px;">
+        <a class="b" href="/admin/import" style="flex:1; text-align:center;">📥 Мастер импорта / привязки</a>
+    </div>
+
+    {% if clients %}
+    <div class="tbl-wrap">
+        <table class="responsive">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Email / Имя</th>
+                    <th>Инбаунд</th>
+                    <th>Статус</th>
+                    <th>Expiry</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for client in clients %}
+                <tr>
+                    <td data-label="ID">{{ client.get('id') }}</td>
+                    <td data-label="Имя" class="wrap">{{ client.get('email') }}</td>
+                    <td data-label="Инбаунд" class="wrap">
+                        {% for iid in client.get('inboundIds') or [] %}
+                            {{ inbound_map.get(iid, {}).get('remark', iid) }}{% if not loop.last %}, {% endif %}
+                        {% endfor %}
+                    </td>
+                    <td data-label="Статус">
+                        {% if client.get('enable') %}
+                            <span class="badge badge-ok">🟢 Вкл</span>
+                        {% else %}
+                            <span class="badge badge-off">🔴 Выкл</span>
+                        {% endif %}
+                    </td>
+                    <td data-label="Expiry">
+                        {% if client.get('expiryTime') %}
+                            {{ client.get('expiryTime') | datetimeformat }}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% elif not xui_error and (not xui_status or xui_status.ok) %}
+    <div class="empty">Клиенты не найдены</div>
+    {% endif %}
+</div>
+{% endblock %}

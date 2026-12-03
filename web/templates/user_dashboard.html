@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0f1d">
+    <meta name="description" content="Безопасная панель управления подпиской VPN.">
+    <meta name="referrer" content="no-referrer">
+    <title>Моя подписка — VPN</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div id="vl" class="vl">
+    <div class="w">
+
+        <!-- ============================================================ nav -->
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN</div>
+            <button class="ib" type="button" title="Уведомления" onclick="openEvents()">
+                🔔<em id="bell-dot" style="display:{% if unread %}block{% else %}none{% endif %};">{{ unread or 0 }}</em>
+            </button>
+            {% if bot_url %}
+            <a class="ib" href="{{ bot_url }}" target="_blank" rel="noopener" title="Бот">🤖</a>
+            {% endif %}
+            {% if support_url %}
+            <a class="ib" href="{{ support_url }}" target="_blank" rel="noopener" title="Поддержка">💬</a>
+            {% endif %}
+        </div>
+
+        {% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+        {% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+        <main class="pane on" id="pane-sub">
+
+            <div class="card hero {% if is_active %}ok{% elif pending_payment %}warn{% endif %}">
+                <div class="tp">
+                    <div>
+                        <div class="pill">
+                            <span class="ic">{% if is_active %}✓{% elif pending_payment %}…{% else %}!{% endif %}</span>
+                            {% if is_active %}Подписка активна{% elif pending_payment %}Заказ обрабатывается{% elif user.subscription_expires_at %}Подписка истекла{% else %}Подписка не активна{% endif %}
+                        </div>
+                    </div>
+                    <div class="ring">
+                        <svg viewBox="0 0 84 84" width="84" height="84">
+                            <defs>
+                                <linearGradient id="ringGradient" x1="0" y1="0" x2="1" y2="1">
+                                    <stop offset="0%" stop-color="#6d7dff"/>
+                                    <stop offset="100%" stop-color="#a96bff"/>
+                                </linearGradient>
+                            </defs>
+                            <circle cx="42" cy="42" r="34" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8"></circle>
+                            <circle cx="42" cy="42" r="34" fill="none" stroke="url(#ringGradient)" stroke-width="8" stroke-linecap="round"
+                                    stroke-dasharray="{{ ring_len }} 213.6" transform="rotate(-90 42 42)"></circle>
+                        </svg>
+                        <div class="rt"><b>{{ days_left }}</b><span>дн.</span></div>
+                    </div>
+                </div>
+                <h1>{{ user.full_name }}</h1>
+                <div class="hero-sub">Доступ до {{ expires_label }} · Владивосток (UTC+10)</div>
+                <div class="met">
+                    <div><b>{{ expires_label }}</b><span>действует до</span></div>
+                    <div><b>{{ used_label }}</b><span>трафик</span></div>
+                </div>
+                {% if not unlimited and traffic_pct > 0 %}
+                <div class="bar"><i style="width: {{ traffic_pct }}%;"></i></div>
+                <div class="bar-legend">
+                    <span>{{ traffic_pct }}% использовано</span>
+                    <span>{{ used_label }} из {{ total_label }}</span>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if pending_payment %}
+            <div class="alert warn">
+                <div class="ai">⏳</div>
+                <div class="t">
+                    <b>Заказ №{{ pending_payment.id }} на проверке</b>
+                    <div class="m">Тариф «{{ pending_payment.plan_title }}». Подписка включится после подтверждения оплаты.</div>
+                </div>
+            </div>
+            <a class="b full" href="/user/order/{{ pending_payment.id }}?token={{ token }}" style="margin-bottom:14px;">Статус заказа</a>
+            {% elif not is_active %}
+            <div class="alert bad">
+                <div class="ai">!</div>
+                <div class="t">
+                    <b>Подписка не активна</b>
+                    <div class="m">
+                        {% if user.subscription_expires_at %}
+                            Срок действия закончился. Продлите подписку, чтобы снова подключиться.
+                        {% else %}
+                            Выберите тариф или активируйте бесплатный пробный период.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <button class="b full" type="button" onclick="showPane('plans')" style="margin-bottom:14px;">Выбрать тариф</button>
+            {% endif %}
+
+            {% if sub_info %}
+            {% set used_byte = sub_info.usedByte or 0 %}
+            <div class="card">
+                <div class="dh">
+                    <div class="t">
+                        <h2>Данные подписки</h2>
+                        <div class="m">ID: {{ sub_info.sId or sub_id }}</div>
+                    </div>
+                    <span class="cnt {% if sub_info.isOnline %}on{% endif %}" style="{% if not sub_info.isOnline %}color:#8e9ab8;{% endif %}">
+                        {% if sub_info.isOnline %}● На связи{% else %}○ Не в сети{% endif %}
+                    </span>
+                </div>
+                <div class="gram" style="margin-bottom:8px; color:#8e9ab8; font-size:13px;">
+                    Использовано <b style="color:#eaf0ff;">{{ sub_info.used or used_label }}</b>{% if not unlimited %} из {{ sub_info.total }}{% endif %}
+                </div>
+                {% if not unlimited and traffic_pct > 0 %}
+                <div class="meter {% if traffic_pct >= 100 %}full{% endif %}"><i style="width: {{ traffic_pct }}%;"></i></div>
+                {% endif %}
+                <div class="metrics">
+                    <div class="metric"><span class="mv">{{ sub_info.download or '0' }}</span><span class="ml">принято</span></div>
+                    <div class="metric"><span class="mv">{{ sub_info.upload or '0' }}</span><span class="ml">отправлено</span></div>
+                    <div class="metric"><span class="mv">{% if sub_info.expire %}{{ sub_info.expire | datetimeformat }}{% else %}∞{% endif %}</span><span class="ml">доступ до</span></div>
+                    <div class="metric"><span class="mv">{% if sub_info.lastOnline %}{{ sub_info.lastOnline | datetimeformat }}{% else %}—{% endif %}</span><span class="ml">был активен</span></div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if my_group and group_members %}
+            <div class="card">
+                <h2>Моя группа: {{ my_group.name }}</h2>
+                <div class="m">Остаток дней у участников группы.</div>
+                <div class="metrics" style="margin-top:12px;">
+                    {% for m in group_members %}
+                    <div class="metric">
+                        <span class="mv">{% if m.days_left is none %}∞{% else %}{{ m.days_left }} дн.{% endif %}</span>
+                        <span class="ml">{{ m.name }}{% if m.self %} (вы){% endif %}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if is_active and sub_link %}
+            <div class="card">
+                <h2>Подключение</h2>
+                <div class="m">Нажмите «Подключить», чтобы автоматически добавить подписку в Happ или INCY. Если не удалось подключиться автоматически, перейдите на страницу подписки.</div>
+
+                <div class="card app-card happ" style="margin:12px 0 0; padding:12px;">
+                    <div class="dh" style="margin-bottom:8px;">
+                        <div class="t"><b>Happ</b><div class="m">Приложение для iPhone, Android и ПК</div></div>
+                    </div>
+                    <div class="grid2">
+                        <a class="b app deeplink" href="happ://add/{{ sub_link }}" data-deeplink="happ://add/{{ sub_link }}"><i>H</i><span>Happ<small>Подключить</small></span></a>
+                        <a class="b app alt" href="#pane-help" data-open-help="1"><i>↓</i><span>Happ<small>Скачать</small></span></a>
+                    </div>
+                </div>
+
+                <div class="card app-card incy" style="margin:10px 0 0; padding:12px;">
+                    <div class="dh" style="margin-bottom:8px;">
+                        <div class="t"><b>INCY</b><div class="m">Приложение для iPhone, Android и ПК</div></div>
+                    </div>
+                    <div class="grid2">
+                        {% if incy_link %}
+                        <a class="b app deeplink" href="{{ incy_link }}" data-deeplink="{{ incy_link }}"><i>I</i><span>INCY<small>Подключить</small></span></a>
+                        {% else %}
+                        <button class="b app alt" type="button" onclick="copyText('sublink', this)"><i>I</i><span>INCY<small>Скопировать ссылку</small></span></button>
+                        {% endif %}
+                        <a class="b app alt" href="#pane-help" data-open-help="1"><i>↓</i><span>INCY<small>Скачать</small></span></a>
+                    </div>
+                </div>
+
+                <a class="b app full center" href="{{ sub_link }}" target="_blank" rel="noopener" data-open-link="1" style="margin-top:10px;"><i>↗</i><span>Страница подписки<small>Перейти</small></span></a>
+
+                <div class="link">
+                    <code id="sublink">{{ sub_link }}</code>
+                    <button class="b sm alt" type="button" onclick="copyText('sublink', this)">Копировать</button>
+                </div>
+                <div class="m" style="margin-top:8px;">«Подключить» добавляет подписку в приложение. Если не удалось подключиться автоматически, перейдите на страницу подписки.</div>
+            </div>
+            {% endif %}
+
+            <div class="card" id="events">
+                <div class="dh">
+                    <div class="t">
+                        <h2>Уведомления</h2>
+                        <div class="m">Последние 3 события</div>
+                    </div>
+                    <a class="b sm alt" id="history-btn" href="/user/history?token={{ token }}">
+                        🕘 История{% if history_count %} ({{ history_count }}){% endif %}
+                    </a>
+                </div>
+                <div class="feed compact" id="feed">
+                    {% if events %}
+                        {% for e in events %}
+                        <div class="feed-item {% if not e.is_read %}unread{% endif %}">
+                            <div class="ico">{% if e.type == 'payment' %}💳{% elif e.type == 'trial' %}🎁{% elif e.type == 'expire' or e.type == 'expire_soon' %}⏰{% else %}🔔{% endif %}</div>
+                            <div class="body">
+                                <div class="t">{{ e.title }}</div>
+                                {% if e.text %}<div class="d">{{ e.text }}</div>{% endif %}
+                                <div class="ts">{{ e.created_at | vldt }}</div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="feed-empty">Пока нет уведомлений</div>
+                    {% endif %}
+                </div>
+            </div>
+        </main>
+
+        <!-- ================================================== pane: plans -->
+        <div class="pane" id="pane-plans">
+            {% if not user.trial_used %}
+            <div class="card trial">
+                <div class="pill">🎁 Пробный период</div>
+                <h2 style="margin-top:12px;">Попробуйте бесплатно</h2>
+                <div class="m">Бесплатный доступ на {{ trial_days if trial_days is defined else 10 }} дней. Один раз на Telegram ID.</div>
+                <form method="post" action="/user/trial" style="margin-top:12px;">
+                    <input type="hidden" name="token" value="{{ token }}">
+                    <button type="submit" class="b ok full">Активировать пробный период</button>
+                </form>
+            </div>
+            {% endif %}
+
+            <div class="card">
+                <h2>Тарифы</h2>
+                <div class="m">Доступ включается после подтверждения оплаты администратором.</div>
+                {% set best_days = (plans | map(attribute='days') | max) if plans else 0 %}
+                {% for plan in plans %}
+                <div class="plan{% if plan.days == best_days %} best{% endif %}">
+                    <div class="pt">
+                        <b>{{ plan.title }}{% if plan.days == best_days %}<span class="tag">выгодно</span>{% endif %}</b>
+                        <div class="m">{{ plan.days }} дней · {{ '%.2f'|format(plan.price / plan.days) }} {{ currency }}/день</div>
+                    </div>
+                    <div class="px">{{ plan.price | priceformat }} {{ currency }}</div>
+                    <a class="b sm" href="/user/pay/{{ plan.code }}?token={{ token }}">Выбрать</a>
+                </div>
+                {% endfor %}
+            </div>
+
+            {% if not is_active and not user.trial_used %}
+            <div class="card">
+                <div class="m">Ещё нет ссылки на подписку? Она появится здесь сразу после активации пробного периода или подтверждения оплаты.</div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- =================================================== pane: help -->
+        <div class="pane" id="pane-help">
+            <div class="card">
+                <h2>Как подключиться</h2>
+                <div class="m">Выберите устройство и выполните три шага.</div>
+
+                <div class="tabs">
+                    <button class="tab on" type="button" data-platform="ios">iPhone / iPad</button>
+                    <button class="tab" type="button" data-platform="android">Android</button>
+                    <button class="tab" type="button" data-platform="windows">Windows</button>
+                    <button class="tab" type="button" data-platform="macos">macOS</button>
+                    <button class="tab" type="button" data-platform="linux">Linux</button>
+                </div>
+
+                <div class="platform on" id="pf-ios">
+                    <div class="step"><div class="n">1</div><div class="c"><b>Установите приложение</b><div class="m">Скачайте Happ или INCY на своё устройство.</div>
+                        <div class="row">
+                            <a class="b sm" href="{{ happ_ios_download_url }}" target="_blank" rel="noopener">Скачать Happ</a>
+                            <a class="b sm alt" href="{{ incy_ios_download_url }}" target="_blank" rel="noopener">Скачать INCY</a>
+                        </div>
+                    </div></div>
+                    <div class="step"><div class="n">2</div><div class="c"><b>Добавьте подписку</b><div class="m">Нажмите кнопку — подписка добавится в приложение автоматически. Если не удалось подключиться автоматически, перейдите на страницу подписки и добавьте её там.</div>
+                        {% if sub_link %}
+                        <div class="row">
+                            <a class="b sm deeplink" href="happ://add/{{ sub_link }}" data-deeplink="happ://add/{{ sub_link }}">Добавить в Happ</a>
+                            {% if incy_link %}
+                            <a class="b sm alt deeplink" href="{{ incy_link }}" data-deeplink="{{ incy_link }}">Добавить в INCY</a>
+                            {% else %}
+                            <button class="b sm alt" type="button" onclick="copyText('sublink', this)">Скопировать для INCY</button>
+                            {% endif %}
+                            <a class="b sm ghost" href="{{ sub_link }}" target="_blank" rel="noopener" data-open-link="1">Страница подписки</a>
+                        </div>
+                        {% else %}
+                        <div class="m" style="margin-top:6px;">Кнопки «Добавить» появятся после активации подписки.</div>
+                        {% endif %}
+                    </div></div>
+                    <div class="step"><div class="n">3</div><div class="c"><b>Включите VPN</b><div class="m">Выберите сервер и нажмите кнопку подключения. Разрешите создание VPN, если попросит.</div></div></div>
+                </div>
+                <div class="platform" id="pf-android">
+                    <div class="step"><div class="n">1</div><div class="c"><b>Установите приложение</b><div class="m">Скачайте Happ или INCY на своё устройство.</div>
+                        <div class="row">
+                            <a class="b sm" href="{{ happ_android_download_url }}" target="_blank" rel="noopener">Скачать Happ</a>
+                            <a class="b sm alt" href="{{ incy_android_download_url }}" target="_blank" rel="noopener">Скачать INCY</a>
+                        </div>
+                    </div></div>
+                    <div class="step"><div class="n">2</div><div class="c"><b>Добавьте подписку</b><div class="m">Нажмите кнопку — подписка добавится в приложение автоматически. Если не удалось подключиться автоматически, перейдите на страницу подписки или добавьте ссылку вручную («+» → «Из буфера»).</div>
+                        {% if sub_link %}
+                        <div class="row">
+                            <a class="b sm deeplink" href="happ://add/{{ sub_link }}" data-deeplink="happ://add/{{ sub_link }}">Добавить в Happ</a>
+                            {% if incy_link %}
+                            <a class="b sm alt deeplink" href="{{ incy_link }}" data-deeplink="{{ incy_link }}">Добавить в INCY</a>
+                            {% else %}
+                            <button class="b sm alt" type="button" onclick="copyText('sublink', this)">Скопировать для INCY</button>
+                            {% endif %}
+                            <a class="b sm ghost" href="{{ sub_link }}" target="_blank" rel="noopener" data-open-link="1">Страница подписки</a>
+                        </div>
+                        {% else %}
+                        <div class="m" style="margin-top:6px;">Кнопки «Добавить» появятся после активации подписки.</div>
+                        {% endif %}
+                    </div></div>
+                    <div class="step"><div class="n">3</div><div class="c"><b>Включите VPN</b><div class="m">Выберите сервер и нажмите кнопку подключения.</div></div></div>
+                </div>
+                <div class="platform" id="pf-windows">
+                    <div class="step"><div class="n">1</div><div class="c"><b>Установите приложение</b><div class="m">Скачайте Happ для Windows x64 и установите.</div><div class="row"><a class="b sm" href="{{ happ_windows_download_url }}" target="_blank" rel="noopener">Happ для Windows</a></div></div></div>
+                    <div class="step"><div class="n">2</div><div class="c"><b>Добавьте подписку</b><div class="m">Нажмите «Подключить» в Happ или INCY. Если приложение не открылось — скопируйте ссылку и добавьте её вручную.</div></div></div>
+                    <div class="step"><div class="n">3</div><div class="c"><b>Включите VPN</b><div class="m">Выберите сервер и нажмите большую кнопку подключения.</div></div></div>
+                </div>
+                <div class="platform" id="pf-macos">
+                    <div class="step"><div class="n">1</div><div class="c"><b>Установите приложение</b><div class="m">Скачайте Happ для macOS и установите.</div><div class="row"><a class="b sm" href="{{ happ_macos_download_url }}" target="_blank" rel="noopener">Happ для macOS</a></div></div></div>
+                    <div class="step"><div class="n">2</div><div class="c"><b>Добавьте подписку</b><div class="m">Нажмите «Подключить» или вставьте ссылку вручную.</div></div></div>
+                    <div class="step"><div class="n">3</div><div class="c"><b>Включите VPN</b><div class="m">Выберите сервер и включите подключение.</div></div></div>
+                </div>
+                <div class="platform" id="pf-linux">
+                    <div class="step"><div class="n">1</div><div class="c"><b>Установите приложение</b><div class="m">Скачайте Happ для Linux или используйте совместимый клиент.</div><div class="row"><a class="b sm" href="{{ happ_linux_download_url }}" target="_blank" rel="noopener">Happ для Linux</a></div></div></div>
+                    <div class="step"><div class="n">2</div><div class="c"><b>Добавьте подписку</b><div class="m">Скопируйте ссылку из блока «Подключение» и добавьте её в приложение.</div></div></div>
+                    <div class="step"><div class="n">3</div><div class="c"><b>Включите VPN</b><div class="m">Выберите сервер и включите подключение.</div></div></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Нужна помощь?</h2>
+                <div class="m">Не получается подключиться или нужно продлить подписку — напишите нам.</div>
+                <div class="grid2">
+                    {% if support_url %}<a class="b" href="{{ support_url }}" target="_blank" rel="noopener">💬 Поддержка</a>{% endif %}
+                    {% if bot_url %}<a class="b alt" href="{{ bot_url }}" target="_blank" rel="noopener">🤖 Бот</a>{% endif %}
+                </div>
+            </div>
+
+            <div class="foot">
+                {% if support_url %}<a href="{{ support_url }}" target="_blank" rel="noopener">Поддержка в Telegram</a>{% endif %}
+                · VPN
+            </div>
+        </div>
+
+        <!-- =================================================== bottom nav -->
+        <div class="bn">
+            <button type="button" class="on" data-pane="sub"><i>🛡</i>Подписка</button>
+            <button type="button" data-pane="plans"><i>💳</i>Тарифы</button>
+            <button type="button" data-pane="help"><i>🛟</i>Помощь</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast">Готово</div>
+
+<script>
+(function () {
+    var TG_ID = '{{ user.tg_id }}';
+    var SUB_LINK = '{{ sub_link or "" }}';
+    var ICONS = { payment: '💳', trial: '🎁', expire: '⏰', expire_soon: '⏰', request: '📝', approve: '✅', reject: '❌', info: '🔔' };
+
+    window.showPane = function (name) {
+        var panes = document.querySelectorAll('#vl .pane');
+        for (var i = 0; i < panes.length; i++) {
+            panes[i].classList.toggle('on', panes[i].id === 'pane-' + name);
+        }
+        var btns = document.querySelectorAll('#vl .bn button');
+        for (var j = 0; j < btns.length; j++) {
+            btns[j].classList.toggle('on', btns[j].getAttribute('data-pane') === name);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.openEvents = function () {
+        window.showPane('sub');
+        var box = document.getElementById('events');
+        if (box) { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+        var dot = document.getElementById('bell-dot');
+        if (dot) {
+            dot.style.display = 'none';
+            dot.textContent = '0';
+        }
+        var unreadItems = document.querySelectorAll('#feed .feed-item.unread');
+        for (var i = 0; i < unreadItems.length; i++) {
+            unreadItems[i].classList.remove('unread');
+        }
+
+        if (window.fetch) {
+            var body = new URLSearchParams();
+            body.append('tg_id', TG_ID);
+            fetch('/api/events/read', { method: 'POST', body: body }).catch(function () {});
+        }
+    };
+
+    var bn = document.querySelectorAll('#vl .bn button');
+    for (var i = 0; i < bn.length; i++) {
+        bn[i].addEventListener('click', function () { window.showPane(this.getAttribute('data-pane')); });
+    }
+
+    var tabs = document.querySelectorAll('#vl .tab');
+    for (var t = 0; t < tabs.length; t++) {
+        tabs[t].addEventListener('click', function () {
+            var pf = this.getAttribute('data-platform');
+            var list = document.querySelectorAll('#vl .tab');
+            for (var k = 0; k < list.length; k++) { list[k].classList.toggle('on', list[k] === this); }
+            var blocks = document.querySelectorAll('#vl .platform');
+            for (var b = 0; b < blocks.length; b++) {
+                blocks[b].classList.toggle('on', blocks[b].id === 'pf-' + pf);
+            }
+        });
+    }
+
+    function toast(text) {
+        var el = document.getElementById('toast');
+        el.textContent = text;
+        el.classList.add('on');
+        setTimeout(function () { el.classList.remove('on'); }, 1800);
+    }
+
+    window.copyText = function (id, btn) {
+        var el = document.getElementById(id);
+        if (!el) { return; }
+        var text = el.innerText.trim();
+        var old = btn ? btn.textContent : '';
+        function done() {
+            toast('✅ Скопировано');
+            if (btn) {
+                btn.textContent = '✅ Скопировано';
+                setTimeout(function () { btn.textContent = old; }, 1800);
+            }
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done);
+        } else {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            done();
+        }
+    };
+
+    function renderEvents(data) {
+        var feed = document.getElementById('feed');
+        if (!feed) { return; }
+        if (!data.events.length) {
+            feed.innerHTML = '<div class="feed-empty">Пока нет уведомлений</div>';
+        } else {
+            feed.innerHTML = data.events.map(function (e) {
+                return '<div class="feed-item' + (e.is_read ? '' : ' unread') + '">' +
+                    '<div class="ico">' + (ICONS[e.type] || '🔔') + '</div>' +
+                    '<div class="body"><div class="t"></div>' +
+                    (e.text ? '<div class="d"></div>' : '') +
+                    '<div class="ts">' + e.created_at + '</div></div></div>';
+            }).join('');
+            var items = feed.querySelectorAll('.feed-item');
+            data.events.forEach(function (e, i) {
+                items[i].querySelector('.t').textContent = e.title;
+                var d = items[i].querySelector('.d');
+                if (d) { d.textContent = e.text; }
+            });
+        }
+        var dot = document.getElementById('bell-dot');
+        if (dot) {
+            dot.style.display = data.unread > 0 ? 'block' : 'none';
+            dot.textContent = data.unread > 99 ? '99+' : data.unread;
+        }
+        var hist = document.getElementById('history-btn');
+        if (hist) {
+            hist.textContent = '🕘 История' + (data.history ? ' (' + data.history + ')' : '');
+        }
+    }
+
+    try {
+        if (window.Telegram && window.Telegram.WebApp) {
+            window.Telegram.WebApp.ready();
+            window.Telegram.WebApp.expand();
+        }
+    } catch (e) {}
+
+    function openExternal(url) {
+        try {
+            if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openLink) {
+                window.Telegram.WebApp.openLink(url);
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    function openDeepLink(url) {
+        if (!url) { return; }
+        // Try to hand off the custom scheme to the installed app WITHOUT
+        // navigating the current page to happ:// (that causes ERR_UNKNOWN_URL_SCHEME).
+        try {
+            var ifr = document.createElement('iframe');
+            ifr.style.display = 'none';
+            ifr.src = url;
+            document.body.appendChild(ifr);
+            setTimeout(function () {
+                try { document.body.removeChild(ifr); } catch (e) {}
+            }, 2000);
+        } catch (e) {}
+
+        try {
+            var w = window.open(url, '_blank');
+            setTimeout(function () {
+                try { if (w) { w.close(); } } catch (e) {}
+            }, 1500);
+        } catch (e) {}
+
+        try {
+            if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openLink) {
+                window.Telegram.WebApp.openLink(url);
+            }
+        } catch (e) {}
+    }
+
+    var deeplinks = document.querySelectorAll('a.deeplink[data-deeplink]');
+    for (var di = 0; di < deeplinks.length; di++) {
+        deeplinks[di].addEventListener('click', function (ev) {
+            var url = this.getAttribute('data-deeplink') || this.href;
+            if (!url) { return; }
+            ev.preventDefault();
+            openDeepLink(url);
+        });
+    }
+
+    var openLinks = document.querySelectorAll('a[data-open-link="1"]');
+    for (var oi = 0; oi < openLinks.length; oi++) {
+        openLinks[oi].addEventListener('click', function (ev) {
+            var url = this.href;
+            if (!url) { return; }
+            if (openExternal(url)) { ev.preventDefault(); }
+        });
+    }
+
+    var helpLinks = document.querySelectorAll('a[data-open-help="1"]');
+    for (var hi = 0; hi < helpLinks.length; hi++) {
+        helpLinks[hi].addEventListener('click', function (ev) {
+            ev.preventDefault();
+            window.showPane('help');
+        });
+    }
+
+    function refreshEvents() {
+        fetch('/api/events?limit=3&tg_id=' + TG_ID, { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(renderEvents)
+            .catch(function () {});
+    }
+
+    refreshEvents();
+    setInterval(refreshEvents, 20000);
+})();
+</script>
+</body>
+</html>

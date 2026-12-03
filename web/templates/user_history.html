@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0b0f1d">
+    <title>История уведомлений — VPN</title>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div class="vl">
+    <div class="w">
+
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN</div>
+            <a class="ib" href="/user/dashboard?token={{ token }}" title="Назад">←</a>
+        </div>
+
+        {% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+        {% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+        <div class="card">
+            <div class="dh">
+                <div class="t">
+                    <h2>История уведомлений</h2>
+                    <div class="m">Хранится не более 20 событий</div>
+                </div>
+                <span class="cnt">{{ events | length }} / 20</span>
+            </div>
+
+            <div class="feed">
+                {% if events %}
+                    {% for e in events %}
+                    <div class="feed-item {% if not e.is_read %}unread{% endif %}">
+                        <div class="ico">{% if e.type == 'payment' %}💳{% elif e.type == 'trial' %}🎁{% elif e.type == 'expire' or e.type == 'expire_soon' %}⏰{% elif e.type == 'request' %}📝{% elif e.type == 'approve' %}✅{% elif e.type == 'reject' %}❌{% else %}🔔{% endif %}</div>
+                        <div class="body">
+                            <div class="t">{{ e.title }}</div>
+                            {% if e.text %}<div class="d">{{ e.text }}</div>{% endif %}
+                            <div class="ts">{{ e.created_at | vldt }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="feed-empty">История пуста</div>
+                {% endif %}
+            </div>
+
+            {% if events %}
+            <form method="post" action="/user/history/clear" style="margin-top:12px;"
+                  onsubmit="return confirm('Очистить историю уведомлений? Все события будут удалены.');">
+                <input type="hidden" name="token" value="{{ token }}">
+                <button type="submit" class="b danger full">🗑 Очистить историю</button>
+            </form>
+            {% endif %}
+        </div>
+
+        <a class="b ghost full" href="/user/dashboard?token={{ token }}">← Вернуться к подписке</a>
+
+        <div class="foot">VPN · история хранит до 20 уведомлений</div>
+    </div>
+</div>
+</body>
+</html>

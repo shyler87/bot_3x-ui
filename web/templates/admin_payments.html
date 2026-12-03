@@ -1,0 +1,95 @@
+{% extends "admin_base.html" %}
+{% block title %}Платежи — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Платежи</h2>
+            <div class="m">Заявки на оплату и история подтверждений</div>
+        </div>
+        <span class="cnt {% if payments %}full{% endif %}">{{ payments | length }}</span>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px;">
+        <a class="b sm {% if status == 'pending' %}ok{% else %}ghost{% endif %}" href="/admin/payments?status=pending">⏳ Ожидают {{ counts.get('pending', 0) }}</a>
+        <a class="b sm {% if status == 'confirmed' %}ok{% else %}ghost{% endif %}" href="/admin/payments?status=confirmed">✅ Подтверждено {{ counts.get('confirmed', 0) }}</a>
+        <a class="b sm {% if status == 'rejected' %}ok{% else %}ghost{% endif %}" href="/admin/payments?status=rejected">❌ Отклонено {{ counts.get('rejected', 0) }}</a>
+        <a class="b sm {% if status == 'all' %}ok{% else %}ghost{% endif %}" href="/admin/payments?status=all">Все {{ counts.get('all', 0) }}</a>
+    </div>
+
+    {% if payments %}
+    <div class="tbl-wrap">
+        <table class="responsive">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Плательщик / Получатель</th>
+                    <th>Тариф</th>
+                    <th>Сумма</th>
+                    <th>Дата</th>
+                    <th>Статус</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in payments %}
+                <tr>
+                    <td data-label="ID">#{{ item.payment.id }}</td>
+                    <td data-label="Пользователь" class="wrap">
+                        <b>Плательщик:</b> {{ item.user.full_name if item.user else '—' }}
+                        {% if item.user %}<br><span class="muted">{{ item.user.tg_id }}</span>{% endif %}
+                        <br><b>Получатель:</b> {{ item.recipient.full_name if item.recipient else '—' }}
+                        {% if item.group %}<br><span class="muted">Группа: {{ item.group.name }}</span>{% endif %}
+                        {% if item.payment.proof_message_id %}
+                        <br><a href="tg://openmessage?user_id={{ admin_tg_id }}&amp;message_id={{ item.payment.proof_message_id }}">📎 Открыть файл в Telegram</a>
+                        {% endif %}
+                    </td>
+                    <td data-label="Тариф">{{ item.payment.plan_title }}</td>
+                    <td data-label="Сумма"><b>{{ item.payment.amount | priceformat }} {{ currency or '₽' }}</b></td>
+                    <td data-label="Дата">{{ item.payment.created_at | vldt }}</td>
+                    <td data-label="Статус">
+                        {% if item.payment.status == 'pending' %}
+                            <span class="badge badge-wait">⏳ Ожидает</span>
+                        {% elif item.payment.status == 'confirmed' %}
+                            <span class="badge badge-ok">✅ Подтверждено</span>
+                        {% else %}
+                            <span class="badge badge-off">❌ Отклонено</span>
+                        {% endif %}
+                        {% if item.payment.processed_at %}
+                        <div class="m">{{ item.payment.processed_at | vldt }}</div>
+                        {% endif %}
+                        {% if item.payment.reject_reason %}
+                        <div class="m">Причина: {{ item.payment.reject_reason }}</div>
+                        {% endif %}
+                    </td>
+                    <td data-label="Действия" class="actions">
+                        {% if item.payment.status == 'pending' %}
+                        <div class="actions">
+                            <form method="post" action="/admin/confirm_payment/{{ item.payment.id }}?status={{ status }}">
+                                <button type="submit" class="b sm ok">✅ Подтвердить</button>
+                            </form>
+                            <form method="post" action="/admin/reject_payment/{{ item.payment.id }}?status={{ status }}">
+                                <input type="text" name="reason" placeholder="Причина (необязательно)" style="max-width:180px;">
+                                <button type="submit" class="b sm danger">❌ Отклонить</button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <span class="m">Обработано админом #{{ item.payment.admin_id or '—' }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty">
+        {% if status == 'pending' %}Нет ожидающих платежей{% else %}В этой вкладке платежей нет{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

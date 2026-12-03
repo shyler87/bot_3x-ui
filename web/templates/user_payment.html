@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0b0f1d">
+    <title>Оплата подписки — VPN</title>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div class="vl">
+    <div class="w">
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN</div>
+            <a class="ib" href="/user/dashboard?token={{ token }}" title="В меню">←</a>
+        </div>
+
+        <div class="card hero">
+            <div class="tp">
+                <div><div class="pill"><span class="ic">₽</span>Оплата подписки</div></div>
+            </div>
+            <h1>{{ plan.title }}</h1>
+            <div class="met">
+                <div><b>{{ plan.price | priceformat }} {{ currency }}</b><span>к оплате</span></div>
+                <div><b>{{ plan.days }} дн.</b><span>срок доступа</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Реквизиты для оплаты</h2>
+            {% if payment_details %}
+            <div class="link" style="margin-top:8px;">
+                <code id="details" style="white-space:pre-line; font-size:13px; color:#eaf0ff;">{{ payment_details }}</code>
+            </div>
+            <button class="b ghost full" type="button" style="margin-top:10px;" onclick="copyText('details', this)">📋 Скопировать реквизиты</button>
+            {% else %}
+            <div class="m">Реквизиты пока не настроены администратором.</div>
+            {% endif %}
+            {% if payment_contact %}
+            <div class="m" style="margin-top:10px;">Контакт: <b style="color:#eaf0ff;">{{ payment_contact }}</b></div>
+            {% endif %}
+        </div>
+
+        {% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+
+        {% if pending %}
+        <div class="alert warn">
+            <div class="ai">⏳</div>
+            <div class="t">
+                <b>Заказ №{{ pending.id }} уже создан</b>
+                <div class="m">Оплатите по реквизитам выше — статус появится на странице заказа.</div>
+            </div>
+        </div>
+        <a class="b full" href="/user/order/{{ pending.id }}?token={{ token }}" style="margin-bottom:14px;">Перейти к статусу заказа</a>
+        {% else %}
+        <div class="card">
+            <h2>Подтверждение оплаты</h2>
+            <div class="m">После перевода прикрепите файл подтверждения (скриншот или чек). Кнопка «Я оплатил» станет активной только после выбора файла.</div>
+            <form method="post" action="/user/pay/{{ plan.code }}/create" enctype="multipart/form-data" style="margin-top:12px;" id="pay-form">
+                <input type="hidden" name="token" value="{{ token }}">
+                {% if recipients and recipients|length > 1 %}
+                <div class="field" style="margin-bottom:12px;">
+                    <label for="recipient_user_id">Кого пополнить</label>
+                    <select id="recipient_user_id" name="recipient_user_id">
+                        {% for r in recipients %}
+                        <option value="{{ r.id }}" {% if r.self %}selected{% endif %}>
+                            {% if r.self %}За себя{% else %}{{ r.name }}{% endif %}{% if r.days_left is not none %} — {{ r.days_left }} дн.{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <div class="m" style="margin-top:6px;">В списке только участники вашей группы и без безлимитной подписки.</div>
+                </div>
+                {% else %}
+                <input type="hidden" name="recipient_user_id" value="{{ user.id }}">
+                {% endif %}
+                <div class="field" style="margin-bottom:12px;">
+                    <label>Файл подтверждения оплаты</label>
+                    <input type="file" id="proof" name="proof" accept="image/*,.pdf,.jpg,.jpeg,.png,.webp,.heic" required class="file-hidden">
+                    <label for="proof" class="b alt full file-pick" id="proof-pick">📎 Загрузить подтверждение оплаты</label>
+                    <div class="file-name" id="proof-name">Файл не выбран</div>
+                </div>
+                <button type="submit" class="b ok full" id="paid-btn" disabled>💳 Я оплатил</button>
+            </form>
+            <div class="m" style="margin-top:10px;">После нажатия файл подтверждения и данные о заказе будут отправлены администратору на проверку.</div>
+        </div>
+        {% endif %}
+
+        <div class="foot">Оплата подтверждается вручную · VPN</div>
+    </div>
+</div>
+
+<div class="toast" id="toast">Готово</div>
+
+<script>
+function copyText(id, btn) {
+    var el = document.getElementById(id);
+    if (!el) { return; }
+    var text = el.innerText.trim();
+    var old = btn ? btn.textContent : '';
+    function done() {
+        var t = document.getElementById('toast');
+        t.classList.add('on');
+        setTimeout(function () { t.classList.remove('on'); }, 1800);
+        if (btn) {
+            btn.textContent = '✅ Скопировано';
+            setTimeout(function () { btn.textContent = old; }, 1800);
+        }
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done);
+    } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+    }
+}
+
+(function () {
+    var proof = document.getElementById('proof');
+    var btn = document.getElementById('paid-btn');
+    var name = document.getElementById('proof-name');
+    var pick = document.getElementById('proof-pick');
+    if (!proof || !btn) { return; }
+    proof.addEventListener('change', function () {
+        var file = proof.files && proof.files[0];
+        btn.disabled = !file;
+        if (name) { name.textContent = file ? ('Выбран файл: ' + file.name) : 'Файл не выбран'; }
+        if (pick) { pick.textContent = file ? '📎 Изменить файл подтверждения' : '📎 Загрузить подтверждение оплаты'; }
+    });
+})();
+</script>
+</body>
+</html>

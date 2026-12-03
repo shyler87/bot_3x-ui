@@ -1,0 +1,95 @@
+{% extends "admin_base.html" %}
+{% block title %}Группы — VPN{% endblock %}
+{% block content %}
+
+{% set ok = request.query_params.get('ok', '') %}
+{% set err = request.query_params.get('err', '') %}
+
+<div class="hd">
+    <div>
+        <p class="ey">Синхронизация с 3x-ui</p>
+        <h1>Группы оплат</h1>
+        <p class="hint" style="margin-top:4px;">Последняя синхронизация: {{ last_synced_at.strftime('%d.%m.%Y %H:%M') if last_synced_at else 'ещё не выполнялась' }}</p>
+    </div>
+    <form method="post" action="/admin/groups/sync">
+        <button class="btn" type="submit" style="width:auto;padding:10px 14px;">↻ Синхронизировать</button>
+    </form>
+</div>
+
+{% if ok %}<div class="alert ok" style="margin-bottom:14px;"><div class="ai">✓</div><div class="t"><div class="m" style="color:#eaf0ff">{{ ok }}</div></div></div>{% endif %}
+{% if err %}<div class="alert bad" style="margin-bottom:14px;"><div class="ai">!</div><div class="t"><div class="m" style="color:#ffd5d5">{{ err }}</div></div></div>{% endif %}
+
+<div class="card">
+    <div class="card-h">
+        <div><p class="ey">Новая группа</p><h2>Создать группу</h2></div>
+    </div>
+    <form method="post" action="/admin/groups/create" class="fg">
+        <input class="inp" name="name" placeholder="Название группы" required maxlength="255">
+        <button class="btn" type="submit" style="width:auto;padding:10px 14px;">＋ Создать</button>
+    </form>
+    <p class="hint" style="margin-top:10px;">Группа будет создана в боте и в 3x-ui. Один пользователь может быть только в одной группе.</p>
+</div>
+
+{% for g in groups %}
+<div class="card">
+    <div class="card-h">
+        <div>
+            <p class="ey">Группа #{{ g.id }}</p>
+            <h2>{{ g.name }}</h2>
+        </div>
+        <span class="pill {% if g.sync_status == 'synced' %}on{% elif g.sync_status in ['error','xui_missing'] %}off{% else %}pend{% endif %}">
+            {{ g.sync_status }}
+        </span>
+    </div>
+
+    <div class="stats3" style="margin-bottom:14px;">
+        <div class="stat"><div class="n">{{ g.members|length }}</div><div class="l">Участников</div></div>
+        <div class="stat"><div class="n">{{ g.xui_group_name or '—' }}</div><div class="l">3x-ui</div></div>
+        <div class="stat"><div class="n">{{ g.last_synced_at.strftime('%d.%m %H:%M') if g.last_synced_at else '—' }}</div><div class="l">Синхр.</div></div>
+    </div>
+
+    {% if g.sync_error %}<div class="alert bad" style="margin-bottom:12px;"><div class="ai">!</div><div class="t"><div class="m" style="color:#ffd5d5">{{ g.sync_error }}</div></div></div>{% endif %}
+
+    <form method="post" action="/admin/groups/{{ g.id }}/rename" class="fg" style="margin-bottom:12px;">
+        <input class="inp" name="name" value="{{ g.name }}" required maxlength="255">
+        <button class="btn sm" type="submit">Переименовать</button>
+    </form>
+
+    <div class="tlist" style="margin-bottom:12px;">
+        {% for m in g.members %}
+        <div class="tr">
+            <div>
+                <div class="d">{{ m.full_name }}</div>
+                <div class="s">
+                    {% if m.tg_id > 0 %}tg_id={{ m.tg_id }}{% else %}без Telegram{% endif %}
+                    · {% if m.days_left is none %}♾ безлимит{% else %}{{ m.days_left }} дн.{% endif %}
+                </div>
+            </div>
+            <form method="post" action="/admin/groups/{{ g.id }}/remove/{{ m.id }}" style="margin:0;">
+                <button class="btn sm danger" type="submit">Убрать</button>
+            </form>
+        </div>
+        {% else %}
+        <div class="hint">В группе пока нет участников.</div>
+        {% endfor %}
+    </div>
+
+    <form method="post" action="/admin/groups/{{ g.id }}/add" class="fg" style="margin-bottom:12px;">
+        <select class="inp" name="user_id" required>
+            <option value="">Добавить пользователя…</option>
+            {% for u in available_users %}
+            <option value="{{ u.id }}">{{ u.full_name }}{% if u.tg_id > 0 %} ({{ u.tg_id }}){% else %} (без Telegram){% endif %}</option>
+            {% endfor %}
+        </select>
+        <button class="btn sm" type="submit">Добавить</button>
+    </form>
+
+    <form method="post" action="/admin/groups/{{ g.id }}/delete" onsubmit="return confirm('Удалить группу {{ g.name }}?');">
+        <button class="btn sm danger" type="submit">Удалить группу</button>
+    </form>
+</div>
+{% else %}
+<div class="card"><p class="hint">Групп пока нет. Создайте первую или нажмите «Синхронизировать».</p></div>
+{% endfor %}
+
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "admin_base.html" %}
+{% block title %}Уведомления — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Уведомления</h2>
+            <div class="m">События панели и реальные отправки в Telegram</div>
+        </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px;">
+        <a class="b sm {% if tab == 'events' %}ok{% else %}ghost{% endif %}" href="/admin/history">События</a>
+        <a class="b sm {% if tab == 'auto' %}ok{% else %}ghost{% endif %}" href="/admin/history?tab=auto">Авто-уведомления</a>
+    </div>
+</div>
+
+{% if tab == 'auto' %}
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>Кому и когда отправлено</h2>
+            <div class="m">Только успешно доставленные сообщения · последние {{ auto_sends | length }}</div>
+        </div>
+        <span class="cnt">{{ auto_sends | length }}</span>
+    </div>
+
+    <div class="feed">
+        {% if auto_sends %}
+            {% for item in auto_sends %}
+            <div class="feed-item">
+                <div class="ico">🔔</div>
+                <div class="body">
+                    <div class="t">
+                        {% if item.user %}<a href="/admin/user/{{ item.user.id }}/edit">{{ item.user.full_name }}</a>{% else %}Удалённый пользователь{% endif %}
+                        · TG {{ item.send.tg_id }}
+                    </div>
+                    {% if item.user and item.user.username %}<div class="d">@{{ item.user.username }}</div>{% endif %}
+                    <div class="d">{{ item.label }} · срок {{ item.send.expiry_at | vld }}</div>
+                    <div class="ts">Отправлено {{ item.send.sent_at | vldt }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="feed-empty">Авто-уведомлений пока нет</div>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="dh">
+        <div class="t">
+            <h2>История событий</h2>
+            <div class="m">Хранится не более 20 событий</div>
+        </div>
+        <span class="cnt">{{ events | length }} / 20</span>
+    </div>
+
+    <div class="feed">
+        {% if events %}
+            {% for e in events %}
+            <div class="feed-item {% if not e.is_read %}unread{% endif %}">
+                <div class="ico">{% if e.type == 'payment' %}💳{% elif e.type == 'trial' %}🎁{% elif e.type == 'expire' or e.type == 'expire_soon' %}⏰{% elif e.type == 'request' %}📝{% elif e.type == 'approve' %}✅{% elif e.type == 'reject' %}❌{% else %}🔔{% endif %}</div>
+                <div class="body">
+                    <div class="t">{{ e.title }}</div>
+                    {% if e.text %}<div class="d">{{ e.text }}</div>{% endif %}
+                    <div class="ts">{{ e.created_at | vldt }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="feed-empty">История пуста</div>
+        {% endif %}
+    </div>
+
+    {% if events %}
+    <form method="post" action="/admin/history/clear" style="margin-top:12px;"
+          onsubmit="return confirm('Очистить историю уведомлений? Все события будут удалены.');">
+        <button type="submit" class="b danger full">🗑 Очистить историю</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+
+<a class="b ghost full" href="/admin/dashboard">← На дашборд</a>
+{% endblock %}

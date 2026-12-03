@@ -1,0 +1,101 @@
+{% extends "admin_base.html" %}
+{% block title %}Настройки — VPN{% endblock %}
+
+{% block content %}
+{% if error %}<div class="alert bad"><div class="ai">!</div><div class="t"><b>Ошибка</b><div class="m">{{ error }}</div></div></div>{% endif %}
+{% if ok %}<div class="alert ok"><div class="ai">✓</div><div class="t"><b>Готово</b><div class="m">{{ ok }}</div></div></div>{% endif %}
+
+<div class="card">
+    <h2>💳 Реквизиты оплаты</h2>
+    <div class="m" style="margin-bottom:12px;">Эти данные показываются пользователю в боте и веб-панели при выборе тарифа.</div>
+
+    <form method="post" action="/admin/payment-settings">
+        <div class="field">
+            <label for="payment_details">Реквизиты (карта, СБП, кошелёк и т.п.)</label>
+            <textarea id="payment_details" name="payment_details" placeholder="2200 0000 0000 0000&#10;СБП: https://qr.nspk.ru/...">{{ payment_details }}</textarea>
+            <div class="hint">Поддерживаются переносы строк — они покажутся как есть.</div>
+        </div>
+
+        <div class="field">
+            <label for="payment_contact">Контакт для связи (необязательно)</label>
+            <input type="text" id="payment_contact" name="payment_contact" placeholder="@username или +7 900 000-00-00" value="{{ payment_contact }}">
+        </div>
+
+        <h2 style="margin:18px 0 10px;">🧾 Тарифы и триал</h2>
+
+        <div class="field">
+            <label for="plans_raw">Тарифы (дни:цена:название, через запятую)</label>
+            <input type="text" id="plans_raw" name="plans_raw" value="{{ plans_raw }}">
+            <div class="hint">Например: 30:150:1 месяц,90:400:3 месяца</div>
+        </div>
+
+        <div class="row-2">
+            <div class="field">
+                <label for="trial_days">Пробный период (дней)</label>
+                <input type="number" id="trial_days" name="trial_days" min="0" value="{{ trial_days }}">
+            </div>
+            <div class="field">
+                <label for="payment_currency">Валюта</label>
+                <input type="text" id="payment_currency" name="payment_currency" value="{{ payment_currency }}">
+            </div>
+        </div>
+
+        <h2 style="margin:18px 0 10px;">📲 Ссылки на приложения</h2>
+        <div class="m" style="margin-bottom:10px;">Отдельные ссылки используются в инструкциях для соответствующей платформы пользователя.</div>
+
+        <div class="field">
+            <label for="happ_download_url">Ссылка для скачивания Happ</label>
+            <input type="text" id="happ_download_url" name="happ_download_url" placeholder="https://..." value="{{ happ_download_url }}">
+        </div>
+
+        <div class="field">
+            <label for="incy_download_url">Ссылка для скачивания INCY</label>
+            <input type="text" id="incy_download_url" name="incy_download_url" placeholder="https://..." value="{{ incy_download_url }}">
+        </div>
+
+        <h3 style="margin:18px 0 8px;">Happ по платформам</h3>
+        <div class="field">
+            <label for="happ_ios_download_url">Happ — iPhone / iPad</label>
+            <input type="text" id="happ_ios_download_url" name="happ_ios_download_url" placeholder="https://..." value="{{ happ_ios_download_url }}">
+        </div>
+        <div class="field">
+            <label for="happ_android_download_url">Happ — Android</label>
+            <input type="text" id="happ_android_download_url" name="happ_android_download_url" placeholder="https://..." value="{{ happ_android_download_url }}">
+        </div>
+        <div class="field">
+            <label for="happ_windows_download_url">Happ — Windows</label>
+            <input type="text" id="happ_windows_download_url" name="happ_windows_download_url" placeholder="https://..." value="{{ happ_windows_download_url }}">
+        </div>
+        <div class="field">
+            <label for="happ_macos_download_url">Happ — macOS</label>
+            <input type="text" id="happ_macos_download_url" name="happ_macos_download_url" placeholder="https://..." value="{{ happ_macos_download_url }}">
+        </div>
+        <div class="field">
+            <label for="happ_linux_download_url">Happ — Linux</label>
+            <input type="text" id="happ_linux_download_url" name="happ_linux_download_url" placeholder="https://..." value="{{ happ_linux_download_url }}">
+        </div>
+
+        <h3 style="margin:18px 0 8px;">INCY по платформам</h3>
+        <div class="field">
+            <label for="incy_ios_download_url">INCY — iPhone / iPad</label>
+            <input type="text" id="incy_ios_download_url" name="incy_ios_download_url" placeholder="https://..." value="{{ incy_ios_download_url }}">
+        </div>
+        <div class="field">
+            <label for="incy_android_download_url">INCY — Android</label>
+            <input type="text" id="incy_android_download_url" name="incy_android_download_url" placeholder="https://..." value="{{ incy_android_download_url }}">
+        </div>
+
+        <button type="submit" class="b ok full" style="margin-top:6px;">💾 Сохранить</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>ℹ️ Как это работает</h2>
+    <div class="m">
+        Настройки сохраняются в файл <code>.env</code> рядом с ботом (создаётся резервная копия
+        <code>.env.bak</code>) и применяются сразу — перезапускать бота не нужно.
+        При следующем перезапуске они сохранятся.
+    </div>
+    <a class="b ghost full" href="/admin/dashboard" style="margin-top:12px;">← На дашборд</a>
+</div>
+{% endblock %}

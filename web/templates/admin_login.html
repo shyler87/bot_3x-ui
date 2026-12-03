@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0f1d">
+    <meta name="description" content="Безопасный вход в административную панель VPN.">
+    <title>Панель администратора — VPN</title>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div class="vl">
+    <div class="w" style="max-width:440px;">
+        <div class="nav">
+            <div class="logo"><i>🛡</i>VPN <small style="font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#8e9ab8;background:#1a2342;border-radius:999px;padding:3px 8px;">админ</small></div>
+        </div>
+
+        <main class="card" style="margin-top:8vh;">
+            <div style="text-align:center; margin-bottom:18px;">
+                <div style="width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#6d7dff,#a96bff);display:grid;place-items:center;font-size:30px;margin:0 auto 12px;box-shadow:0 10px 26px rgba(109,125,255,.35);">⚙️</div>
+                <h2 style="font-size:22px; margin-bottom:4px;">Панель администратора</h2>
+                <div class="m">Введите пароль для доступа</div>
+            </div>
+
+            {% if error %}
+            <div class="alert bad"><div class="ai">!</div><div class="t"><b>Не удалось войти</b><div class="m">{{ error }}</div></div></div>
+            {% endif %}
+
+            <form method="post" action="/admin/login">
+                <div class="field">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password" required autofocus
+                           autocomplete="current-password" placeholder="••••••••">
+                </div>
+                <button type="submit" class="b full">Войти</button>
+            </form>
+
+            <div class="hint" style="text-align:center; margin-top:12px;">
+                Панель только для администратора VPN.
+            </div>
+        </main>
+
+        <div class="foot">VPN · панель администратора</div>
+    </div>
+</div>
+</body>
+</html>

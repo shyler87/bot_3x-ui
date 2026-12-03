@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0f1d">
+    <meta name="referrer" content="no-referrer">
+    <title>VPN панель</title>
+    <!-- Vendored official Telegram SDK: mobile networks may block telegram.org. -->
+    <script src="/static/telegram-web-app.js?v=20261123"></script>
+    <link rel="stylesheet" href="/static/vl.css?v=20261125b">
+</head>
+<body>
+<div class="vl">
+    <div class="w" style="max-width:440px;">
+        <main class="card" style="margin-top:20vh; text-align:center;">
+            <div style="width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#6d7dff,#a96bff);display:grid;place-items:center;font-size:30px;margin:0 auto 12px;box-shadow:0 10px 26px rgba(109,125,255,.35);">🛡</div>
+            <h2 style="font-size:22px; margin-bottom:6px;">Открываем панель</h2>
+            <div class="m" id="status">Проверяем аккаунт Telegram…</div>
+            <div class="hint" id="diagnostic" style="display:none; margin-top:12px;"></div>
+        </main>
+    </div>
+</div>
+<script>
+(function () {
+    var status = document.getElementById('status');
+    var attempts = 0;
+    var maxAttempts = 25; // Android Telegram may inject initData shortly after load.
+
+    function openPanel() {
+        var tg = window.Telegram && window.Telegram.WebApp;
+        if (!tg || !tg.initData) {
+            attempts += 1;
+            if (attempts < maxAttempts) {
+                window.setTimeout(openPanel, 200);
+                return;
+            }
+            status.textContent = 'Telegram не передал данные для входа.';
+            var diagnostic = document.getElementById('diagnostic');
+            diagnostic.style.display = 'block';
+            diagnostic.textContent = tg
+                ? 'SDK загружен, но данные сеанса отсутствуют. Код: TG_EMPTY_INITDATA.'
+                : 'Не удалось загрузить Telegram SDK. Код: TG_SDK_UNAVAILABLE.';
+            return;
+        }
+
+        tg.ready();
+        tg.expand();
+        fetch('/api/miniapp-entry', {
+            method: 'POST',
+            headers: {'X-Telegram-Init-Data': tg.initData}
+        })
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    return {ok: response.ok, data: data};
+                });
+            })
+            .then(function (result) {
+                if (result.ok && result.data && result.data.redirect) {
+                    window.location.replace(result.data.redirect);
+                    return;
+                }
+                status.textContent = (result.data && result.data.error) || 'Не удалось открыть панель.';
+            })
+            .catch(function () {
+                status.textContent = 'Ошибка сети. Попробуйте ещё раз.';
+            });
+    }
+
+    openPanel();
+})();
+</script>
+</body>
+</html>
